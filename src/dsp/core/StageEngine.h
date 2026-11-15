@@ -1,4 +1,5 @@
-// Una etapa de ducking: convierte la fase del ciclo en una ganancia, muestra a muestra.
+// Una etapa de ducking: convierte la posición en el ciclo en una ganancia, muestra a muestra.
+// Dos formas de recorrer el ciclo: en bucle siguiendo el reloj (Sync) o una vez por disparo (MIDI y Audio).
 // Sin dependencias del framework y sin reservas de memoria.
 #pragma once
 
@@ -36,16 +37,54 @@ public:
     {
         slew.prepare (sampleRate);
         slew.reset (1.0f);
+        running = false;
+        heldNotes = 0;
     }
 
-    /** Ganancia de la etapa para la fase dada. mix: 0 = sin efecto, 1 = la forma completa. */
-    float process (const ShapeTable& table, double phase, float mix) noexcept
+    /** Sync: ganancia para la fase del reloj. mix: 0 = sin efecto, 1 = la forma completa. */
+    float processSync (const ShapeTable& table, double clockPhase, float mix, float curve) noexcept
     {
-        const float shaped = table.at (phase);
-        return slew.process (1.0f - mix * (1.0f - shaped));
+        running = false;
+        return slew.process (1.0f - mix * (1.0f - table.at (warpPhase (clockPhase, curve))));
+    }
+
+    /** Empieza un ciclo. depth escala la profundidad de este disparo (velocity o fuerza del golpe);
+        startDelay, en ciclos, retrasa el comienzo. */
+    void trigger (float depth, double startDelay) noexcept
+    {
+        running = true;
+        phase = -std::max (0.0, startDelay);
+        triggerDepth = depth;
+    }
+
+    void noteOn() noexcept { ++heldNotes; }
+    void noteOff() noexcept { heldNotes = std::max (0, heldNotes - 1); }
+    void allNotesOff() noexcept { heldNotes = 0; }
+
+    /** MIDI y Audio: avanza el ciclo en curso `phaseIncrement` y da su ganancia. Sin ciclo en curso, reposo en 1.
+        hold: mientras haya una nota pulsada, el ciclo espera en el punto más bajo de la forma. */
+    float processTriggered (const ShapeTable& table, double phaseIncrement, float mix, float curve, bool hold) noexcept
+    {
+        float shaped = 1.0f;
+        if (running)
+        {
+            if (phase >= 0.0)
+                shaped = table.at (warpPhase (phase, curve));
+
+            const bool waiting = hold && heldNotes > 0 && warpPhase (std::max (phase, 0.0), curve) >= (double) table.holdPhase;
+            if (! waiting)
+                phase += phaseIncrement;
+            if (phase >= 1.0)
+                running = false;
+        }
+        return slew.process (1.0f - mix * triggerDepth * (1.0f - shaped));
     }
 
 private:
     GainSlew slew;
+    double phase = 0.0;
+    float triggerDepth = 1.0f;
+    int heldNotes = 0;
+    bool running = false;
 };
 }

@@ -1,0 +1,26 @@
+== Disparo por audio: golpes detectados sobre los esperados (48 kHz, 16 negras a 120 BPM) ==
+   referente  Classic   kick 16/16 | kick2 33/32 | roll 56/56 | kickhat 16/16 | soft 16/16
+   referente  Complex   kick 16/16 | kick2 33/32 | roll 56/56 | kickhat 16/16 | soft 16/16
+   referente  Dense     kick 16/16 | kick2 33/32 | roll 56/56 | kickhat 19/16 | soft 16/16
+   apeSCape   Clásico   kick 16/16 | kick2 33/32 | roll 56/56 | kickhat 16/16 | soft 16/16
+   apeSCape   Complejo  kick 16/16 | kick2 33/32 | roll 56/56 | kickhat 16/16 | soft 16/16
+   apeSCape   Denso     kick 16/16 | kick2 33/32 | roll 56/56 | kickhat 16/16 | soft 16/16
+
+== Disparo por audio: cuándo cruza el ducking el 50 % respecto a la llegada del kick (negativo = antes) ==
+   referente  44100 Hz: latencia 353 muestras (8.00 ms) | cruce del 50 %: -1.95 ms (entre -1.95 y -1.95)
+   referente  48000 Hz: latencia 384 muestras (8.00 ms) | cruce del 50 %: -1.94 ms (entre -1.94 y -1.94)
+   referente  96000 Hz: latencia 768 muestras (8.00 ms) | cruce del 50 %: -1.94 ms (entre -1.94 y -1.94)
+   apeSCape   44100 Hz: latencia 221 muestras (5.01 ms) | cruce del 50 %: -1.47 ms (entre -1.47 y -1.47)
+   apeSCape   48000 Hz: latencia 240 muestras (5.00 ms) | cruce del 50 %: -1.48 ms (entre -1.48 y -1.48)
+   apeSCape   96000 Hz: latencia 480 muestras (5.00 ms) | cruce del 50 %: -1.50 ms (entre -1.50 y -1.50)
+
+== Disparo MIDI: muestras desde la nota hasta cruzar el 50 %, y latencia ==
+   referente  latencia 0 | cruza el 50 % a las 33 muestras de la nota (0.69 ms)
+   apeSCape   latencia 0 | cruza el 50 % a las 49 muestras de la nota (1.02 ms)
+
+== CPU: % de tiempo real, 1 instancia, 1 hilo, i9-11980HK, entrada con armónicos y kick en el sidechain ==
+   (el referente tiene todos sus módulos compilados; apeSCape solo las cuatro etapas y el disparo: no es una comparación de producto)
+   Sync, etapa 1   48000 Hz / bloque 256: referente 1.599 % | apeSCape 0.198 %
+   Sync, etapa 1   96000 Hz / bloque  32: referente 3.679 % | apeSCape 0.595 %
+   Audio, etapa 1  48000 Hz / bloque 256: referente 2.075 % | apeSCape 0.207 %
+   Audio, etapa 1  96000 Hz / bloque  32: referente 4.624 % | apeSCape 0.599 %

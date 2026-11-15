@@ -36,13 +36,22 @@ public:
 
     juce::AudioProcessorValueTreeState parameters;
 
-    /** Negras por ciclo de cada división rítmica, en el mismo orden que el parámetro "rate". */
+    /** Negras por ciclo de cada división rítmica, en el mismo orden que el parámetro de división. */
     static const juce::StringArray& rateNames();
     static double rateBeats (int index);
+
+    /** Forma personalizada de una etapa. Solo desde el hilo de mensajes (interfaz o carga de estado). */
+    const ape::Shape& getCustomShape (int stage) const noexcept { return customShapes[(size_t) stage]; }
+    void setCustomShape (int stage, const ape::Shape& shape);
+
+    /** Texto de una forma ("x,y,curva;x,y,curva;…"), para el estado del proyecto y los presets de forma. */
+    static juce::String shapeToString (const ape::Shape& shape);
+    static ape::Shape shapeFromString (const juce::String& text);
 
 private:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
     ape::EngineParams readParams() const noexcept;
+    std::atomic<float>* raw (const juce::String& id) const { return parameters.getRawParameterValue (id); }
 
     struct StageHandles
     {
@@ -50,11 +59,30 @@ private:
         std::atomic<float>* mix = nullptr;
         std::atomic<float>* rate = nullptr;
         std::atomic<float>* position = nullptr;
+        std::atomic<float>* shape = nullptr;
+        std::atomic<float>* curve = nullptr;
     };
 
     ape::Engine engine;
     std::array<StageHandles, ape::numStages> stageHandles;
-    std::atomic<float>* lookahead = nullptr;
+    std::array<ape::Shape, ape::numStages> customShapes;
+    std::atomic<float>* mode = nullptr;
+    std::atomic<float>* velocityDepth = nullptr;
+    std::atomic<float>* midiHold = nullptr;
+    std::atomic<float>* detAlgorithm = nullptr;
+    std::atomic<float>* detSource = nullptr;
+    std::atomic<float>* detSensitivity = nullptr;
+    std::atomic<float>* detThreshold = nullptr;
+    std::atomic<float>* detHighPass = nullptr;
+    std::atomic<float>* detLowPass = nullptr;
+    std::atomic<float>* detMinInterval = nullptr;
+    std::atomic<float>* detGroup = nullptr;
+    std::atomic<float>* detShift = nullptr;
+    std::atomic<float>* detLookahead = nullptr;
+    std::atomic<float>* detDynamic = nullptr;
+
+    static constexpr int maxNotesPerBlock = 256;
+    std::array<ape::NoteEvent, maxNotesPerBlock> noteEvents;
     int reportedLatency = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ApeScapeProcessor)

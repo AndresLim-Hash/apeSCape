@@ -5,6 +5,7 @@ namespace
 // Los identificadores de parámetro son contrato con los proyectos guardados: no se renombran nunca.
 juce::String stageId (int stage, const char* name) { return "s" + juce::String (stage + 1) + "_" + name; }
 
+// Los textos con acentos pasan por text(): un literal estrecho se leería como Latin-1.
 juce::String text (const char* utf8) { return juce::String::fromUTF8 (utf8); }
 
 struct Rate { const char* name; double beats; };
@@ -17,6 +18,25 @@ constexpr Rate rates[] = {
     { "1/32", 0.125 }
 };
 constexpr int defaultRate = 5;   // 1/4
+
+using Float = juce::AudioParameterFloat;
+using Choice = juce::AudioParameterChoice;
+using Bool = juce::AudioParameterBool;
+using Range = juce::NormalisableRange<float>;
+
+juce::ParameterID id (const juce::String& name) { return { name, 1 }; }
+
+std::unique_ptr<Float> floatParam (const juce::String& paramId, const juce::String& name, Range range, float def, const char* unit = "")
+{
+    return std::make_unique<Float> (id (paramId), name, range, def, juce::AudioParameterFloatAttributes().withLabel (text (unit)));
+}
+
+Range skewed (float lo, float hi, float centre)
+{
+    Range range (lo, hi, 0.1f);
+    range.setSkewForCentre (centre);
+    return range;
+}
 }
 
 const juce::StringArray& ApeScapeProcessor::rateNames()
@@ -39,19 +59,38 @@ double ApeScapeProcessor::rateBeats (int index)
 juce::AudioProcessorValueTreeState::ParameterLayout ApeScapeProcessor::createLayout()
 {
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
+
+    juce::StringArray shapeNames;
+    for (int i = 0; i < ape::factory::count; ++i)
+        shapeNames.add (text (ape::factory::name (i)));
+    shapeNames.add ("Personalizada");
+
     for (int s = 0; s < ape::numStages; ++s)
     {
-        // Los textos con acentos pasan por text(): un literal estrecho se leería como Latin-1.
         const auto label = "Etapa " + juce::String (s + 1) + " ";
-        layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { stageId (s, "on"), 1 }, label + "Activa", s == 0));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { stageId (s, "mix"), 1 }, label + "Mix",
-                                                                 juce::NormalisableRange<float> (0.0f, 100.0f, 0.01f), s == 0 ? 100.0f : 0.0f,
-                                                                 juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { stageId (s, "rate"), 1 }, label + text ("División"), rateNames(), defaultRate));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { stageId (s, "pos"), 1 }, label + text ("Posición"),
-                                                                 juce::NormalisableRange<float> (-1.0f, 1.0f, 0.0001f), 0.0f));
+        layout.add (std::make_unique<Bool> (id (stageId (s, "on")), label + "Activa", s == 0));
+        layout.add (floatParam (stageId (s, "mix"), label + "Mix", Range (0.0f, 100.0f, 0.01f), s == 0 ? 100.0f : 0.0f, "%"));
+        layout.add (std::make_unique<Choice> (id (stageId (s, "rate")), label + text ("División"), rateNames(), defaultRate));
+        layout.add (floatParam (stageId (s, "pos"), label + text ("Posición"), Range (-1.0f, 1.0f, 0.0001f), 0.0f));
+        layout.add (std::make_unique<Choice> (id (stageId (s, "shape")), label + "Forma", shapeNames, 0));
+        layout.add (floatParam (stageId (s, "curve"), label + "Curva", Range (-100.0f, 100.0f, 0.01f), 0.0f, "%"));
     }
-    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "proto_lookahead", 1 }, text ("Prototipo: anticipación 8 ms"), false));
+
+    layout.add (std::make_unique<Choice> (id ("trigger_mode"), "Disparo", juce::StringArray { "Sync", "MIDI", "Audio" }, 0));
+    layout.add (floatParam ("midi_vel", "MIDI Velocity a profundidad", Range (0.0f, 100.0f, 0.01f), 0.0f, "%"));
+    layout.add (std::make_unique<Bool> (id ("midi_hold"), "MIDI Mantener nota", false));
+
+    layout.add (std::make_unique<Choice> (id ("det_algo"), "Detector Algoritmo", juce::StringArray { text ("Clásico"), "Complejo", "Denso" }, 0));
+    layout.add (std::make_unique<Choice> (id ("det_source"), "Detector Fuente", juce::StringArray { "Sidechain", "Entrada principal" }, 0));
+    layout.add (floatParam ("det_sens", "Detector Sensibilidad", Range (0.0f, 100.0f, 0.01f), 50.0f, "%"));
+    layout.add (floatParam ("det_thresh", "Detector Umbral", Range (-80.0f, 0.0f, 0.1f), -40.0f, "dB"));
+    layout.add (floatParam ("det_hpf", "Detector Paso alto", skewed (10.0f, 2000.0f, 150.0f), 30.0f, "Hz"));
+    layout.add (floatParam ("det_lpf", "Detector Paso bajo", skewed (100.0f, 20000.0f, 1500.0f), 250.0f, "Hz"));
+    layout.add (floatParam ("det_minint", text ("Detector Separación mínima"), skewed (2.0f, 250.0f, 40.0f), 30.0f, "ms"));
+    layout.add (floatParam ("det_group", "Detector Agrupar ataques", Range (0.0f, 80.0f, 0.1f), 25.0f, "ms"));
+    layout.add (floatParam ("det_shift", "Detector Desplazar", Range (-4.0f, 4.0f, 0.01f), 0.0f, "ms"));
+    layout.add (floatParam ("det_look", text ("Detector Anticipación"), Range (0.0f, 8.0f, 0.01f), 5.0f, "ms"));
+    layout.add (floatParam ("det_dyn", text ("Detector Profundidad según golpe"), Range (0.0f, 100.0f, 0.01f), 0.0f, "%"));
     return layout;
 }
 
@@ -65,12 +104,27 @@ ApeScapeProcessor::ApeScapeProcessor()
     for (int s = 0; s < ape::numStages; ++s)
     {
         auto& h = stageHandles[(size_t) s];
-        h.on = parameters.getRawParameterValue (stageId (s, "on"));
-        h.mix = parameters.getRawParameterValue (stageId (s, "mix"));
-        h.rate = parameters.getRawParameterValue (stageId (s, "rate"));
-        h.position = parameters.getRawParameterValue (stageId (s, "pos"));
+        h.on = raw (stageId (s, "on"));
+        h.mix = raw (stageId (s, "mix"));
+        h.rate = raw (stageId (s, "rate"));
+        h.position = raw (stageId (s, "pos"));
+        h.shape = raw (stageId (s, "shape"));
+        h.curve = raw (stageId (s, "curve"));
     }
-    lookahead = parameters.getRawParameterValue ("proto_lookahead");
+    mode = raw ("trigger_mode");
+    velocityDepth = raw ("midi_vel");
+    midiHold = raw ("midi_hold");
+    detAlgorithm = raw ("det_algo");
+    detSource = raw ("det_source");
+    detSensitivity = raw ("det_sens");
+    detThreshold = raw ("det_thresh");
+    detHighPass = raw ("det_hpf");
+    detLowPass = raw ("det_lpf");
+    detMinInterval = raw ("det_minint");
+    detGroup = raw ("det_group");
+    detShift = raw ("det_shift");
+    detLookahead = raw ("det_look");
+    detDynamic = raw ("det_dyn");
 }
 
 bool ApeScapeProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -87,23 +141,42 @@ bool ApeScapeProcessor::isBusesLayoutSupported (const BusesLayout& layouts) cons
 
 ape::EngineParams ApeScapeProcessor::readParams() const noexcept
 {
+    const auto get = [] (const std::atomic<float>* value) { return value->load (std::memory_order_relaxed); };
+
     ape::EngineParams params;
     for (int s = 0; s < ape::numStages; ++s)
     {
         const auto& h = stageHandles[(size_t) s];
         auto& stage = params.stages[(size_t) s];
-        stage.on = h.on->load (std::memory_order_relaxed) > 0.5f;
-        stage.mix = h.mix->load (std::memory_order_relaxed) * 0.01f;
-        stage.beatsPerCycle = rateBeats ((int) h.rate->load (std::memory_order_relaxed));
-        stage.position = (double) h.position->load (std::memory_order_relaxed);
+        stage.on = get (h.on) > 0.5f;
+        stage.mix = get (h.mix) * 0.01f;
+        stage.beatsPerCycle = rateBeats ((int) get (h.rate));
+        stage.position = (double) get (h.position);
+        stage.shape = (int) get (h.shape);
+        stage.curve = get (h.curve) * 0.01f;
     }
-    params.lookahead = lookahead->load (std::memory_order_relaxed) > 0.5f;
+    params.mode = (ape::TriggerMode) (int) get (mode);
+    params.velocityDepth = get (velocityDepth) * 0.01f;
+    params.midiHold = get (midiHold) > 0.5f;
+    params.detector.algorithm = (ape::DetectorAlgorithm) (int) get (detAlgorithm);
+    params.detector.sensitivity = get (detSensitivity) * 0.01f;
+    params.detector.thresholdDb = get (detThreshold);
+    params.detector.highPassHz = get (detHighPass) <= 10.0f ? 0.0f : get (detHighPass);
+    params.detector.lowPassHz = get (detLowPass);
+    params.detector.minIntervalMs = get (detMinInterval);
+    params.detector.groupMs = get (detGroup);
+    params.detectFromMain = get (detSource) > 0.5f;
+    params.shiftMs = get (detShift);
+    params.lookaheadMs = get (detLookahead);
+    params.dynamicDepth = get (detDynamic) * 0.01f;
     return params;
 }
 
 void ApeScapeProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     engine.prepare (sampleRate, samplesPerBlock);
+    for (int s = 0; s < ape::numStages; ++s)
+        engine.setCustomShape (s, customShapes[(size_t) s]);
     reportedLatency = engine.latencySamples (readParams());
     setLatencySamples (reportedLatency);
 }
@@ -111,9 +184,16 @@ void ApeScapeProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 void ApeScapeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
-    midi.clear();   // el disparo MIDI llega en la Fase 6
-
     const auto params = readParams();
+
+    int numNotes = 0;
+    for (const auto metadata : midi)
+    {
+        const auto message = metadata.getMessage();
+        if ((message.isNoteOn() || message.isNoteOff()) && numNotes < maxNotesPerBlock)
+            noteEvents[(size_t) numNotes++] = { metadata.samplePosition, message.isNoteOn(), message.getFloatVelocity() };
+    }
+    midi.clear();
 
     ape::TransportInfo transport;
     if (auto* head = getPlayHead())
@@ -135,7 +215,17 @@ void ApeScapeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     for (int c = 0; c < numChannels; ++c)
         channels[c] = mainBus.getWritePointer (c);
 
-    engine.process (channels, numChannels, buffer.getNumSamples(), transport, params);
+    const float* sidechain[ape::maxChannels] = {};
+    int numSidechain = 0;
+    if (getBusCount (true) > 1 && getBus (true, 1)->isEnabled())
+    {
+        auto sidechainBus = getBusBuffer (buffer, true, 1);
+        numSidechain = juce::jmin (sidechainBus.getNumChannels(), ape::maxChannels);
+        for (int c = 0; c < numSidechain; ++c)
+            sidechain[c] = sidechainBus.getReadPointer (c);
+    }
+
+    engine.process (channels, numChannels, sidechain, numSidechain, buffer.getNumSamples(), transport, params, noteEvents.data(), numNotes);
 
     // El cambio de latencia se declara al DAW; el aviso sale del hilo de audio sin bloquear.
     const int latency = engine.latencySamples (params);
@@ -148,20 +238,57 @@ void ApeScapeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
 
 juce::AudioProcessorEditor* ApeScapeProcessor::createEditor()
 {
-    return new juce::GenericAudioProcessorEditor (*this);   // interfaz provisional del prototipo
+    return new juce::GenericAudioProcessorEditor (*this);   // interfaz provisional hasta la Fase 9
+}
+
+// --- Formas personalizadas y estado
+
+void ApeScapeProcessor::setCustomShape (int stage, const ape::Shape& shape)
+{
+    customShapes[(size_t) stage] = shape;
+    engine.setCustomShape (stage, shape);
+}
+
+juce::String ApeScapeProcessor::shapeToString (const ape::Shape& shape)
+{
+    juce::StringArray parts;
+    for (const auto& point : shape.getPoints())
+        parts.add (juce::String (point.x, 6) + "," + juce::String (point.y, 6) + "," + juce::String (point.curve, 6));
+    return parts.joinIntoString (";");
+}
+
+ape::Shape ApeScapeProcessor::shapeFromString (const juce::String& source)
+{
+    std::vector<ape::ShapePoint> points;
+    for (const auto& part : juce::StringArray::fromTokens (source, ";", ""))
+    {
+        const auto fields = juce::StringArray::fromTokens (part, ",", "");
+        if (fields.size() == 3)
+            points.push_back ({ fields[0].getFloatValue(), fields[1].getFloatValue(), fields[2].getFloatValue() });
+    }
+    return points.size() >= 2 ? ape::Shape (std::move (points)) : ape::Shape();
 }
 
 void ApeScapeProcessor::getStateInformation (juce::MemoryBlock& destData)
 {
-    if (const auto xml = parameters.copyState().createXml())
+    auto state = parameters.copyState();
+    state.setProperty ("stateVersion", 1, nullptr);
+    for (int s = 0; s < ape::numStages; ++s)
+        state.setProperty ("customShape" + juce::String (s + 1), shapeToString (customShapes[(size_t) s]), nullptr);
+    if (const auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
 
 void ApeScapeProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
-    if (const auto xml = getXmlFromBinary (data, sizeInBytes))
-        if (xml->hasTagName (parameters.state.getType()))
-            parameters.replaceState (juce::ValueTree::fromXml (*xml));
+    const auto xml = getXmlFromBinary (data, sizeInBytes);
+    if (xml == nullptr || ! xml->hasTagName (parameters.state.getType()))
+        return;
+
+    const auto state = juce::ValueTree::fromXml (*xml);
+    for (int s = 0; s < ape::numStages; ++s)
+        setCustomShape (s, shapeFromString (state.getProperty ("customShape" + juce::String (s + 1)).toString()));
+    parameters.replaceState (state);
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

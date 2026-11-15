@@ -2,7 +2,8 @@
 
 Procesador de sidechain multietapa: cuatro etapas de ducking en serie, multibanda y alineación de fase entre kick y bajo.
 
-**Estado: prototipo técnico (Fase 5).** Hace ducking Sync en cuatro etapas con una forma fija. No es todavía un producto utilizable.
+**Estado: motor básico (Fase 6).** Cuatro etapas con 12 formas y disparo Sync, MIDI y Audio. Sin interfaz propia todavía
+(muestra la lista de parámetros del DAW) y sin multibanda, fase, Spectra, RingMod, Mono Maker ni Ceiling. Ver `docs/03-fase6-motor.md`.
 
 ## Compilar (Windows)
 
