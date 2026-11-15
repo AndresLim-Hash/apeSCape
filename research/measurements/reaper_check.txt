@@ -1,0 +1,69 @@
+REAPER 7.86/x64
+CARGA | CLAP: apeSCape | nombre=CLAP: apeSCape (BlackPanda) | tipo=CLAP | params=20 | pines in=4 out=2 | pdc=0
+     0 Etapa 1 Activa = On
+     1 Etapa 1 Mix = 100.00
+     2 Etapa 1 División = 1/4
+     3 Etapa 1 Posición = 0.0000
+     4 Etapa 2 Activa = Off
+     5 Etapa 2 Mix = 0.00
+     6 Etapa 2 División = 1/4
+     7 Etapa 2 Posición = 0.0000
+     8 Etapa 3 Activa = Off
+     9 Etapa 3 Mix = 0.00
+    10 Etapa 3 División = 1/4
+    11 Etapa 3 Posición = 0.0000
+    12 Etapa 4 Activa = Off
+    13 Etapa 4 Mix = 0.00
+    14 Etapa 4 División = 1/4
+    15 Etapa 4 Posición = 0.0000
+    16 Prototipo: anticipación 8 ms = Off
+    17 Bypass = normal
+    18 Wet = 100
+    19 Delta = normal
+CARGA | VST3: apeSCape | nombre=VST3: apeSCape (BlackPanda) | tipo=VST3 | params=21 | pines in=4 out=2 | pdc=0
+     0 Etapa 1 Activa = On
+     1 Etapa 1 Mix = 100.00
+     2 Etapa 1 División = 1/4
+     3 Etapa 1 Posición = 0.0000
+     4 Etapa 2 Activa = Off
+     5 Etapa 2 Mix = 0.00
+     6 Etapa 2 División = 1/4
+     7 Etapa 2 Posición = 0.0000
+     8 Etapa 3 Activa = Off
+     9 Etapa 3 Mix = 0.00
+    10 Etapa 3 División = 1/4
+    11 Etapa 3 Posición = 0.0000
+    12 Etapa 4 Activa = Off
+    13 Etapa 4 Mix = 0.00
+    14 Etapa 4 División = 1/4
+    15 Etapa 4 Posición = 0.0000
+    16 Prototipo: anticipación 8 ms = Off
+    17 Bypass = Off
+    18 Bypass = normal
+    19 Wet = 100
+CARGA | VST3: MULTISTAGE SIDECHAIN TRIAL | nombre=VST3: MULTISTAGE SIDECHAIN TRIAL (HAKUNA AUDIO) | tipo=VST3 | params=61 | pines in=4 out=2 | pdc=0
+     0 Mode = Sync
+     1 Sensitivity = 2
+     2 Trigger Algorithm = Classic
+     3 Trigger Source = Sidechain
+     4 Trigger Threshold = -30.0
+     5 Trigger Detail = 50
+     6 Trigger High-Pass = 25 Hz
+     7 Trigger Low-Pass = Off
+     8 Trigger Min Interval = 8.0
+     9 Trigger Attack Group = 20.0
+    10 Trigger Shift = 0.00
+    11 Trigger Sensitivity = 50
+    12 Band = Off
+    13 Crossover = 0 Hz
+    14 Slope = 12
+    15 Solo = Off
+    16 True Multiband = Off
+    17 Crossover 1 = 100 Hz
+    18 Crossover 2 = 500 Hz
+    19 Crossover Slope = 24
+AUDIO | dispositivo=ASIO | frecuencia=44100
+PDC con latencia activada | CLAP: apeSCape | 353 muestras
+PDC con latencia activada | VST3: apeSCape | 353 muestras
+PDC con latencia activada | VST3: MULTISTAGE SIDECHAIN TRIAL | 353 muestras
+FIN

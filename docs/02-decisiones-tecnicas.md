@@ -8,7 +8,7 @@ Estado a 2026-11-15. Lo marcado como **verificado** se ha compilado y medido en 
 |---|---|---|
 | VST3 | propio. **Verificado**: compila y lo carga nuestro host | propio (no probado aquí) |
 | AU v2 | propio (lo usan ya Reanima y BeatShuffler en macOS) | propio (no probado aquí) |
-| CLAP | **no lo trae** (comprobado en el código de la 9.0.4). Se añade con `clap-juce-extensions`, proyecto de la comunidad cuyo README solo declara JUCE 6–8. **Verificado**: compila y enlaza un `.clap` con JUCE 9.0.4. **Sin verificar**: su comportamiento en un host | propio |
+| CLAP | **no lo trae** (comprobado en el código de la 9.0.4). Se añade con `clap-juce-extensions`, proyecto de la comunidad cuyo README solo declara JUCE 6–8. **Verificado**: compila con JUCE 9.0.4 y Reaper 7.86 lo carga con sidechain, parámetros y cambio de latencia en marcha. **Sin verificar**: otros hosts CLAP (FL Studio, Bitwig, Studio One) y `clap-validator` | propio |
 | Sidechain, MIDI, automatización, PDC | **verificado** en el prototipo (bus de sidechain, entrada MIDI, latencia declarada = medida) | disponible (no probado aquí) |
 | Gráficos | motor propio; en Windows, Direct2D por GPU; ya tenemos un estilo «tipo Serum» hecho en dos plugins | IGraphics (NanoVG o Skia): habría que rehacer el estilo |
 | Licencia | Starter **gratis** hasta 20 000 USD/año de ingresos; Indie 40 USD/mes; Pro 175 USD/mes; o AGPLv3. JUCE 9 mantiene precios y EULA de JUCE 8 | libre y gratuito, sin límite |
@@ -112,16 +112,26 @@ máxima. Adoptamos la misma idea con un ajuste **Latencia: Dinámica / Reservada
 | Carga por la interfaz VST3 (`RefProbe`) | buses entrada + sidechain + salida, MIDI, 17 parámetros + bypass |
 | CPU, 1 instancia, 1 hilo, i9-11980HK | 0,21 % de tiempo real a 48 kHz/256; 1,05 % a 96 kHz/32 |
 
+Comprobación en Reaper 7.86 (portable en `C:\Users\<usuario>\REAPER`, ASIO a 44,1 kHz), con `tools/reaper/check_plugins.lua`:
+
+| Plugin | Carga | Pines | PDC que ve el DAW al activar un modo con 8 ms |
+|---|---|---|---|
+| apeSCape CLAP | sí | 4 entradas (principal + sidechain), 2 salidas | 353 muestras |
+| apeSCape VST3 | sí | 4 entradas, 2 salidas | 353 muestras |
+| Referente VST3 (modo Audio) | sí | 4 entradas, 2 salidas | 353 muestras |
+
+El cambio de latencia se hizo con el motor de audio en marcha y Reaper lo recogió en los tres casos. No se ha comprobado todavía
+que el audio quede alineado tras el cambio (hace falta un render con una pista de referencia).
+
 La cifra de CPU **no es comparable** con la del referente (1,93 % y 4,36 % en las mismas condiciones): el prototipo solo tiene
 cuatro etapas Sync y un retardo. Sirve como suelo de coste del envoltorio.
 
-Sin verificar todavía: el `.clap` en un host (falta `clap-validator` o un DAW con CLAP), el VST3 con el validador de Steinberg,
-cualquier DAW real, macOS, y 8 y 16 instancias.
+Sin verificar todavía: `clap-validator`, el validador VST3 de Steinberg, Ableton Live y los demás DAW, macOS, y 8 y 16 instancias.
 
 ## 6. Decisiones pendientes
 
-1. Validar CLAP en un host. Si falla con JUCE 9, envoltorio CLAP propio.
-2. Instalar al menos Reaper (CLAP + VST3, gratuito de evaluación) para pruebas automatizables; en este PC solo hay Ableton Live 12 Suite, que hasta donde sabemos no carga CLAP (por confirmar).
+1. CLAP: validado en Reaper. Falta pasarlo por `clap-validator` y por otros hosts; si fallara, envoltorio CLAP propio.
+2. Reaper instalado en modo portable para pruebas automatizables (licencia de evaluación de 60 días; para seguir usándolo hay que comprarla). Sus rutas de plugins están limitadas a apeSCape y al referente: la carpeta VST3 del sistema tiene 719 plugins y el escaneo completo tarda más de diez minutos.
 3. Arquitectura del multibanda de fase lineal (FIR directo frente a IIR con inversión temporal por bloques) tras medir latencia y pre-eco.
 4. Algoritmo de Spectra sin latencia: banco de filtros frente a EQ dinámico; se decide con medidas de artefactos.
 5. Anticipación real que necesita Adaptive.

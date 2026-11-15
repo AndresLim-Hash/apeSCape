@@ -5,6 +5,8 @@ namespace
 // Los identificadores de parámetro son contrato con los proyectos guardados: no se renombran nunca.
 juce::String stageId (int stage, const char* name) { return "s" + juce::String (stage + 1) + "_" + name; }
 
+juce::String text (const char* utf8) { return juce::String::fromUTF8 (utf8); }
+
 struct Rate { const char* name; double beats; };
 constexpr Rate rates[] = {
     { "2/1", 8.0 },  { "1/1", 4.0 },
@@ -39,16 +41,17 @@ juce::AudioProcessorValueTreeState::ParameterLayout ApeScapeProcessor::createLay
     juce::AudioProcessorValueTreeState::ParameterLayout layout;
     for (int s = 0; s < ape::numStages; ++s)
     {
+        // Los textos con acentos pasan por text(): un literal estrecho se leería como Latin-1.
         const auto label = "Etapa " + juce::String (s + 1) + " ";
         layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { stageId (s, "on"), 1 }, label + "Activa", s == 0));
         layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { stageId (s, "mix"), 1 }, label + "Mix",
                                                                  juce::NormalisableRange<float> (0.0f, 100.0f, 0.01f), s == 0 ? 100.0f : 0.0f,
                                                                  juce::AudioParameterFloatAttributes().withLabel ("%")));
-        layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { stageId (s, "rate"), 1 }, label + "División", rateNames(), defaultRate));
-        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { stageId (s, "pos"), 1 }, label + "Posición",
+        layout.add (std::make_unique<juce::AudioParameterChoice> (juce::ParameterID { stageId (s, "rate"), 1 }, label + text ("División"), rateNames(), defaultRate));
+        layout.add (std::make_unique<juce::AudioParameterFloat> (juce::ParameterID { stageId (s, "pos"), 1 }, label + text ("Posición"),
                                                                  juce::NormalisableRange<float> (-1.0f, 1.0f, 0.0001f), 0.0f));
     }
-    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "proto_lookahead", 1 }, "Prototipo: anticipación 8 ms", false));
+    layout.add (std::make_unique<juce::AudioParameterBool> (juce::ParameterID { "proto_lookahead", 1 }, text ("Prototipo: anticipación 8 ms"), false));
     return layout;
 }
 
