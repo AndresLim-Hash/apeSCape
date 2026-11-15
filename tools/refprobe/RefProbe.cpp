@@ -99,6 +99,104 @@ void info (juce::AudioPluginInstance& p, const juce::PluginDescription& d)
     }
 }
 
+constexpr double twoPi = juce::MathConstants<double>::twoPi;
+
+// Kick sintético: barrido de 160 a 50 Hz con caída exponencial. t = segundos desde el golpe.
+float kickSample (double t, double decay = 0.18)
+{
+    const double f0 = 50.0, f1 = 160.0, tau = 0.03;
+    return (float) (std::sin (twoPi * (f0 * t + (f1 - f0) * tau * (1.0 - std::exp (-t / tau)))) * std::exp (-t / decay));
+}
+
+void addKick (std::vector<float>& out, double rate, double atSeconds, float amp, double decay = 0.18)
+{
+    const int start = (int) std::lround (atSeconds * rate);
+    const int length = (int) (decay * 6.0 * rate);
+    for (int i = 0; i < length && start + i < (int) out.size(); ++i)
+        out[(size_t) (start + i)] += amp * kickSample ((double) i / rate, decay);
+}
+
+// Entrada principal. Formas: sine55, sine110, saw55, impulse, noise, dc, silence, notes, tone:<Hz>:<amp>, burst:<Hz>.
+std::vector<float> renderMain (const juce::String& kind, int frames, double rate, double beatSeconds)
+{
+    std::vector<float> out ((size_t) frames, 0.0f);
+    juce::Random rng (11);
+    const auto parts = juce::StringArray::fromTokens (kind, ":", "");
+    const double notes[] = { 55.0, 65.41, 73.42, 82.41 };
+    double phase = 0.0;
+
+    for (int s = 0; s < frames; ++s)
+    {
+        const double t = (double) s / rate;
+        float m = 0.0f;
+        if (kind == "sine55") m = 0.5f * (float) std::sin (twoPi * 55.0 * t);
+        else if (kind == "sine110") m = 0.5f * (float) std::sin (twoPi * 110.0 * t);
+        else if (kind == "impulse") m = (s == (int) (rate * 0.5)) ? 1.0f : 0.0f;
+        else if (kind == "noise") m = 0.25f * (rng.nextFloat() * 2.0f - 1.0f);
+        else if (kind == "dc") m = 0.5f;
+        else if (kind == "saw55") { phase = std::fmod (phase + 55.0 / rate, 1.0); m = 0.4f * (float) (2.0 * phase - 1.0); }
+        else if (kind == "notes")   // bajo senoidal que cambia de nota en cada negra, con fase continua
+        {
+            phase += twoPi * notes[(int) (t / beatSeconds) % 4] / rate;
+            m = 0.5f * (float) std::sin (phase);
+        }
+        else if (kind == "notes2")   // lo mismo con segundo armónico: distingue un retardo de un giro de fase
+        {
+            phase += twoPi * notes[(int) (t / beatSeconds) % 4] / rate;
+            m = 0.4f * (float) std::sin (phase) + 0.2f * (float) std::sin (2.0 * phase);
+        }
+        else if (parts[0] == "tone") m = parts[2].getFloatValue() * (float) std::sin (twoPi * parts[1].getDoubleValue() * t);
+        else if (parts[0] == "burst") m = ((t >= 0.5 && t < 1.0) ? 2.0f : 0.25f) * (float) std::sin (twoPi * parts[1].getDoubleValue() * t);
+        out[(size_t) s] = m;
+    }
+    return out;
+}
+
+// Sidechain. Formas: kick, kick2 (doble golpe), roll (redoble), kickhat (kick + hats), soft (golpes cada vez más flojos),
+// impulse, silence, tone:<Hz>:<amp>.
+std::vector<float> renderSidechain (const juce::String& kind, int frames, double rate, double beatSeconds)
+{
+    std::vector<float> out ((size_t) frames, 0.0f);
+    const auto parts = juce::StringArray::fromTokens (kind, ":", "");
+    const int beats = (int) ((double) frames / rate / beatSeconds) + 1;
+    juce::Random rng (23);
+
+    for (int b = 0; b < beats; ++b)
+    {
+        const double at = b * beatSeconds;
+        if (kind == "kick") addKick (out, rate, at, 0.9f);
+        else if (kind == "kick2") { addKick (out, rate, at, 0.9f, 0.06); addKick (out, rate, at + 0.09, 0.75f, 0.06); }
+        else if (kind == "soft") addKick (out, rate, at, 0.9f * std::pow (0.5f, (float) (b % 4)));
+        else if (kind == "roll")   // compás: negra, negra, 4 semicorcheas, 8 fusas
+        {
+            const int hits = (b % 4 < 2) ? 1 : (b % 4 == 2 ? 4 : 8);
+            for (int h = 0; h < hits; ++h)
+                addKick (out, rate, at + beatSeconds * h / hits, 0.9f, hits == 1 ? 0.18 : 0.025);
+        }
+        else if (kind == "kickhat")
+        {
+            addKick (out, rate, at, 0.9f);
+            for (int h = 1; h < 4; ++h)   // hats en las semicorcheas que no coinciden con el kick
+            {
+                const int start = (int) ((at + beatSeconds * h / 4.0) * rate);
+                float previous = 0.0f;
+                for (int i = 0; i < (int) (0.05 * rate) && start + i < frames; ++i)
+                {
+                    const float noise = rng.nextFloat() * 2.0f - 1.0f;
+                    out[(size_t) (start + i)] += 0.35f * (noise - previous) * (float) std::exp (-(double) i / (0.012 * rate));
+                    previous = noise;
+                }
+            }
+        }
+        else if (kind == "impulse") { if ((int) (at * rate) < frames) out[(size_t) (at * rate)] = 1.0f; }
+    }
+
+    if (parts[0] == "tone")
+        for (int s = 0; s < frames; ++s)
+            out[(size_t) s] = parts[2].getFloatValue() * (float) std::sin (twoPi * parts[1].getDoubleValue() * (double) s / rate);
+    return out;
+}
+
 int run (juce::AudioPluginInstance& p, const juce::StringArray& args)
 {
     double rate = 48000.0, secs = 4.0, bpm = 120.0;
@@ -156,9 +254,9 @@ int run (juce::AudioPluginInstance& p, const juce::StringArray& args)
     std::printf ("CANALES in=%d (principal %d, sidechain %d) out=%d | LATENCIA tras preparar %d\n", totalIn, mainCh, scCh, totalOut, p.getLatencySamples());
 
     std::vector<std::vector<float>> rec (4, std::vector<float> ((size_t) frames, 0.0f));
+    rec[0] = renderMain (mainKind, frames, rate, 60.0 / bpm);
+    rec[1] = renderSidechain (scKind, frames, rate, 60.0 / bpm);
     juce::AudioBuffer<float> buffer (std::max (totalIn, totalOut), block);
-    juce::Random rng (11);
-    double sawPhase = 0.0;
     int lastLatency = p.getLatencySamples();
     juce::int64 processTicks = 0;
 
@@ -171,28 +269,8 @@ int run (juce::AudioPluginInstance& p, const juce::StringArray& args)
         for (int i = 0; i < n; ++i)
         {
             const int s = start + i;
-            const double t = (double) s / rate;
-            const double sinceBeat = std::fmod ((double) s, beat) / rate;
-
-            float m = 0.0f;
-            if (mainKind == "sine55") m = 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * 55.0 * t);
-            else if (mainKind == "sine110") m = 0.5f * (float) std::sin (juce::MathConstants<double>::twoPi * 110.0 * t);
-            else if (mainKind == "impulse") m = (s == (int) (rate * 0.5)) ? 1.0f : 0.0f;
-            else if (mainKind == "noise") m = 0.25f * (rng.nextFloat() * 2.0f - 1.0f);
-            else if (mainKind == "dc") m = 0.5f;
-            else if (mainKind == "saw55") { sawPhase = std::fmod (sawPhase + 55.0 / rate, 1.0); m = 0.4f * (float) (2.0 * sawPhase - 1.0); }
-
-            float k = 0.0f;
-            if (scKind == "kick")   // barrido 160 -> 50 Hz con caída de 180 ms, en cada negra
-            {
-                const double f0 = 50.0, f1 = 160.0, tau = 0.03;
-                const double phase = juce::MathConstants<double>::twoPi * (f0 * sinceBeat + (f1 - f0) * tau * (1.0 - std::exp (-sinceBeat / tau)));
-                k = 0.9f * (float) (std::sin (phase) * std::exp (-sinceBeat / 0.18));
-            }
-            else if (scKind == "impulse") k = (std::fmod ((double) s, beat) < 1.0) ? 1.0f : 0.0f;
-
-            rec[0][(size_t) s] = m;
-            rec[1][(size_t) s] = k;
+            const float m = rec[0][(size_t) s];
+            const float k = rec[1][(size_t) s];
             for (int c = 0; c < mainCh; ++c)
                 buffer.setSample (c, i, (c == 1 && ! stereo) ? 0.0f : m);
             for (int c = 0; c < scCh; ++c)

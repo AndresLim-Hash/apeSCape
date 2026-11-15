@@ -1,0 +1,21 @@
+== 10. Limiter: ráfaga de 1 kHz a +6 dB durante 0,5 s y después a -12 dB (pico por ciclo de 1 ms) ==
+   latencia 368 muestras | pico en los 10 ms tras empezar la ráfaga: 1.0000 | pico máximo absoluto: 1.0000
+   tras acabar la ráfaga, la ganancia supera -3.0 dB a los 45 ms
+   tras acabar la ráfaga, la ganancia supera -1.0 dB a los 124 ms
+   tras acabar la ráfaga, la ganancia supera -0.1 dB a los 304 ms
+   ganancia (dB) a 1 / 5 / 10 / 20 / 50 / 100 / 200 / 500 ms: -5.96 -5.62 -5.15 -4.36 -2.75 -1.36 -0.37 -0.01
+
+== 11. Adaptive con un bajo con segundo armónico: ¿retardo o giro de fase? ==
+   negra  4 ( 55.0 Hz): fundamental  +120.1 grados, 2.º armónico   +56.8 | error si fuera retardo +176.6, si fuera giro  -63.3 | energía de kick+bajo (<150 Hz, 10-50 % del ciclo) +0.71 dB
+   negra  5 ( 65.4 Hz): fundamental  -119.0 grados, 2.º armónico  +177.1 | error si fuera retardo  +55.1, si fuera giro  -63.9 | energía de kick+bajo (<150 Hz, 10-50 % del ciclo) -0.35 dB
+   negra  6 ( 73.4 Hz): fundamental  +110.4 grados, 2.º armónico   +46.1 | error si fuera retardo -174.8, si fuera giro  -64.3 | energía de kick+bajo (<150 Hz, 10-50 % del ciclo) +0.22 dB
+   negra  7 ( 82.4 Hz): fundamental  -104.2 grados, 2.º armónico  -169.4 | error si fuera retardo  +39.0, si fuera giro  -65.2 | energía de kick+bajo (<150 Hz, 10-50 % del ciclo) +0.06 dB
+   negra  8 ( 55.0 Hz): fundamental   +77.9 grados, 2.º armónico   +15.1 | error si fuera retardo -140.6, si fuera giro  -62.8 | energía de kick+bajo (<150 Hz, 10-50 % del ciclo) +0.00 dB
+   negra  9 ( 65.4 Hz): fundamental  -163.2 grados, 2.º armónico  +132.8 | error si fuera retardo  +99.2, si fuera giro  -64.0 | energía de kick+bajo (<150 Hz, 10-50 % del ciclo) -0.32 dB
+   negra 10 ( 73.4 Hz): fundamental   +70.3 grados, 2.º armónico    +7.8 | error si fuera retardo -132.7, si fuera giro  -62.5 | energía de kick+bajo (<150 Hz, 10-50 % del ciclo) +0.12 dB
+   negra 11 ( 82.4 Hz): fundamental  -152.7 grados, 2.º armónico  +144.6 | error si fuera retardo  +90.1, si fuera giro  -62.6 | energía de kick+bajo (<150 Hz, 10-50 % del ciclo) -0.01 dB
+   negra 12 ( 55.0 Hz): fundamental   +34.9 grados, 2.º armónico   -27.4 | error si fuera retardo  -97.1, si fuera giro  -62.2 | energía de kick+bajo (<150 Hz, 10-50 % del ciclo) -0.19 dB
+   negra 13 ( 65.4 Hz): fundamental  +160.1 grados, 2.º armónico   +97.5 | error si fuera retardo +137.2, si fuera giro  -62.6 | energía de kick+bajo (<150 Hz, 10-50 % del ciclo) -0.20 dB
+   negra 14 ( 73.4 Hz): fundamental    -0.0 grados, 2.º armónico    +0.0 | error si fuera retardo   +0.0, si fuera giro   +0.0 | energía de kick+bajo (<150 Hz, 10-50 % del ciclo) +0.01 dB
+   negra 15 ( 82.4 Hz): fundamental  +159.2 grados, 2.º armónico   +95.6 | error si fuera retardo +137.1, si fuera giro  -63.6 | energía de kick+bajo (<150 Hz, 10-50 % del ciclo) -0.07 dB
+   energía media de la suma con Adaptive respecto a sin él: -0.00 dB (mín -0.35, máx +0.71)

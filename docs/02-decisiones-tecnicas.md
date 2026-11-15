@@ -70,6 +70,20 @@ Decisiones de DSP ya tomadas:
 - **Fase y tiempo en doble precisión**; audio en precisión simple. Los filtros de cruce de graves usarán doble precisión en su estado.
 - **Identificadores de parámetro estables** (`s1_mix`, `s1_rate`…) con número de versión, para no romper proyectos guardados.
 
+Lo que las medidas del referente cambian en nuestro diseño (ver `01-investigacion-referente.md`, sección 8):
+
+- **Multibanda**: la suma plana con fase pasa-todo es el suelo a igualar. El modo de fase lineal y el de 6 dB con reconstrucción
+  perfecta son donde podemos ser mejores.
+- **Adaptive**: el referente corrige con giro de fase, no con retardo. Un giro de fase por evento se puede aplicar con una red de
+  Hilbert sin latencia; la anticipación solo hace falta para *decidir* la corrección antes del golpe. Eso hace plausible reducir los
+  200 ms a algo cercano a lo que dura el ducking, pero hay que demostrarlo.
+- **Spectra**: su recuperación (casi 1 s) es más larga que una negra a 120 BPM, así que el bajo no llega a recuperarse. Un tiempo de
+  recuperación ajustable es una mejora con utilidad clara. Su profundidad independiente del nivel hay que decidir si la imitamos.
+- **RingMod**: es modulación de amplitud por |kick|. Ofreceremos ese comportamiento y además la multiplicación real, como opciones.
+- **Mono Maker**: paso alto de 6 dB/oct sobre el canal lateral. Pendientes más altas (12 y 24 dB/oct) dan un plegado más completo
+  por debajo del corte; se ofrecerán si la suma mono sigue siendo exacta.
+- **Ceiling**: el limitador del referente es limpio (0,00 % THD en régimen estable, ningún sobrepico). Es el listón.
+
 ## 3. Sistema de latencia
 
 Cada módulo declara su latencia algorítmica; el motor las suma según lo que esté activo y el plugin la comunica al DAW.

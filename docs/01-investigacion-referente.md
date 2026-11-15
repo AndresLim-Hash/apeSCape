@@ -162,20 +162,111 @@ las de apeSCape son propias.
 
 Cada mejora tiene que justificar su coste de CPU y latencia al implementarla; las que no lo hagan se quedan fuera.
 
-## 8. Pendiente de comprobar con el plugin instalado
+## 8. Segunda tanda de medidas (todas categoría B)
+
+Datos en bruto: `research/measurements/ref_medidas2.txt` y `ref_medidas3.txt` (scripts `measure_ref2.py` y `measure_ref3.py`).
+Todas a 48 kHz con señales sintéticas; la etapa 1 apagada salvo donde se indica.
+
+### True Multiband
+
+| Pendiente | Nivel de cada banda en el cruce | Pendiente medida | Suma de las tres bandas |
+|---|---|---|---|
+| 6 dB/oct | −3,0 dB | −5,3 dB/oct | plana y **fase 0°**: reconstrucción perfecta |
+| 12 dB/oct | −6,1 dB | −10,6 dB/oct | plana; fase gira (pasa-todo) |
+| 24 dB/oct | −6,1 dB | −23,6 dB/oct | plana; fase gira |
+| 48 dB/oct | −6,1 dB | −48,1 dB/oct | plana; fase gira |
+
+El módulo de la suma es plano dentro de 0,01 dB en todas. El comportamiento (−6 dB en el cruce, suma pasa-todo) es el de una
+familia Linkwitz-Riley de órdenes 2, 4 y 8, y el de primer orden a 6 dB. Que la implementación sea esa sigue siendo hipótesis (C).
+
+### Alineación
+
+- **Phase Rotation**: módulo plano a cualquier frecuencia. Cada paso de 90° añade exactamente −90° en todas las frecuencias medidas
+  (30 Hz–10 kHz), sobre una fase base que depende de la frecuencia. Es un giro de fase de banda ancha, no un retardo.
+- **Polarity**: invierte el signo, sin más.
+- **Suavizado de ganancia**: de 1 a 0 en 1,01 ms a 44,1, 48 y 96 kHz. Es fijo en tiempo, no en muestras.
+
+### Mono Maker (120 Hz, señal solo por el canal izquierdo)
+
+- L + R queda en 0,00 dB a todas las frecuencias: no pierde nivel ni cancela al sumar a mono.
+- La señal lateral cae −3,1 dB a 120 Hz, −7,1 dB a 60 Hz y −12,4 dB a 30 Hz: un paso alto de **6 dB/oct sobre el canal lateral**.
+  A 30 Hz todavía queda diferencia entre canales (L −5,3 dB, R −6,3 dB): el plegado a mono es gradual, no total.
+
+### Spectra (Amount 100 %)
+
+Ganancia del tono principal, en dB, con tonos continuos:
+
+| Sidechain \ Principal | 55 Hz | 110 Hz | 220 Hz | 1100 Hz | 5000 Hz |
+|---|---|---|---|---|---|
+| 50 Hz | −17,9 | −5,4 | −0,7 | 0,0 | 0,0 |
+| 100 Hz | −10,1 | −18,9 | −5,8 | −0,1 | 0,0 |
+| 200 Hz | −1,4 | −11,4 | −21,2 | −0,5 | 0,0 |
+| 1000 Hz | 0,0 | −0,2 | −0,9 | −31,6 | −0,7 |
+
+- Es selectivo: atenúa cerca de la frecuencia del sidechain y deja intacto lo que está a más de dos octavas.
+- A 1 kHz corta 31,6 dB, más que los 24 dB que dice el manual.
+- **La profundidad no depende del nivel del sidechain**: −17,9 dB tanto con el sidechain a 0,001 como a 0,9. Solo afloja por debajo
+  de −80 dBFS, y con silencio no actúa. Depende de la forma del espectro, no de su volumen.
+- Amount 25 / 50 / 75 / 100 % da −2,8 / −9,6 / −15,6 / −17,9 dB.
+- Tiempos con un kick aislado: mínimo (−22 dB) a los 82 ms del golpe; recupera la mitad en 580 ms y el 90 % en 990 ms.
+  A 120 BPM no llega a recuperarse entre golpes: la banda de 30–60 Hz sigue a −10 dB justo antes del siguiente kick.
+
+### RingMod
+
+- No es una multiplicación de señales. La ganancia del bajo es **1 − k × |sidechain|**, recortada en 0: una modulación de amplitud
+  por el valor absoluto del kick. Con un sidechain de 50 Hz las bandas laterales salen a ±100 Hz, no a ±50 Hz.
+- k ≈ 4 con Amount 100 (un sidechain a 0,25 lleva la ganancia a 0, como dice el manual), ≈ 0,9 con Amount 50 y ≈ 0,3 con Amount 25.
+- Smooth 0: la ganancia sigue cada semiciclo del kick (oscila entre 0 y 1). Smooth 100: sigue su envolvente (casi constante).
+- Sin componente continua a la salida.
+
+### Ceiling
+
+| Modo | Entrada bajo el techo | Pico con +6 dB | THD con +6 dB | Aliasing con 5 kHz a +6 dB |
+|---|---|---|---|---|
+| Limiter | intacta | 1,000 | 0,00 % | −155 dB |
+| Soft Clip | empieza a comprimir hacia 0,7 (0,9 → 0,854; 1,0 → 0,905) | 0,999 | 21,6 % | −80 dB |
+| Hard Clip | intacta | 1,000 | 23,3 % | −53 dB |
+
+- Limiter: no deja pasar ningún pico por encima de 1,0000, ni en el ataque de una ráfaga. Tras 0,5 s a +6 dB recupera −3 dB en 45 ms,
+  −1 dB en 124 ms y −0,1 dB en 304 ms.
+- El aliasing del Hard Clip (−53 dB) es menor que el de un recorte directo a 48 kHz. Hipótesis (C): usa sobremuestreo, lo que
+  encajaría con que la latencia del Ceiling no sea constante en ms.
+
+### Detector de audio
+
+Golpes detectados sobre los esperados, 16 negras a 120 BPM:
+
+| Algoritmo | Kick | Doble golpe (90 ms) | Redoble (hasta fusas) | Kick + hats | Golpes cada vez más flojos |
+|---|---|---|---|---|---|
+| Classic | 16/16 | 33/32 | 56/56 | 16/16 | 16/16 |
+| Complex | 16/16 | 33/32 | 56/56 | 16/16 | 16/16 |
+| Dense | 16/16 | 33/32 | 56/56 | **19/16** | 16/16 |
+
+- Con kicks sintéticos los tres aciertan; Dense dispara tres veces con hats.
+- Sensitivity no cambió ningún resultado en estos patrones (ni con golpes a 0,11 de amplitud).
+- MIDI y Audio hacen **un solo ciclo por disparo**: con división 1/8 y un golpe por negra hay un ducking por negra, no dos.
+- Las señales sintéticas son demasiado fáciles: no dicen nada de la diferencia real entre algoritmos.
+
+### Adaptive
+
+Bajo que cambia de nota en cada negra (55 / 65,4 / 73,4 / 82,4 Hz), con y sin Adaptive:
+
+- Aplica una corrección distinta en cada golpe, de hasta ±170°, sin cambiar el nivel (± 0,15 dB), y a veces ninguna (0,0°).
+- Con un bajo con segundo armónico, la corrección del armónico es igual a la de la fundamental más una diferencia constante de
+  −63° ± 2°, que es la misma que introduce el control Phase entre 60 y 120 Hz. Es decir: **Adaptive corrige girando la fase
+  (como el mando Phase), no retrasando la señal**.
+- En esta prueba la energía de kick + bajo por debajo de 150 Hz no mejoró de media (0,0 dB; entre −0,35 y +0,71 dB por golpe).
+  La prueba no es concluyente sobre su utilidad: un seno contra un kick sintético de otra frecuencia no tiene una alineación «buena» clara.
+
+## 9. Pendiente de comprobar con el plugin instalado
 
 1. Correspondencia entre los 10 valores de Shape y los nombres del manual (hay que mirarlo en la interfaz).
 2. Tooltips de todos los controles y presets de fábrica, si los trae.
-3. Respuesta en frecuencia y fase de cada pendiente de cruce (barrido), y comportamiento al mover un cruce en reproducción.
-4. Spectra: qué bandas atenúa y con qué tiempos, con kick y bajo reales.
-5. RingMod: forma de la ganancia en función del kick para varios Amount/Smooth; aliasing.
-6. Auto: qué Delay y polaridad elige ante desfases conocidos; repetibilidad.
-7. Adaptive: tamaño y momento de las correcciones con un bajo que cambia de nota.
-8. Ceiling: distorsión armónica, aliasing y tiempo de recuperación de cada modo.
-9. Detector: dobles golpes, redobles, percusión compleja y hats con material real (el kick sintético no basta).
-10. Si la suavización de 1 ms es fija en tiempo o en muestras (solo medida a 48 kHz).
-11. Cambio de latencia durante la reproducción en Ableton Live 12, y en los demás DAW cuando estén disponibles.
-12. La versión CLAP del referente (no está instalada).
+3. **Auto (A)**: es un botón de la interfaz, no un parámetro; no se puede pulsar desde el host de medida. Hay que hacerlo en un DAW.
+4. Detector y Adaptive con kicks y bajos reales (las señales sintéticas no distinguen los algoritmos).
+5. Comportamiento al mover un cruce durante la reproducción.
+6. Cambio de latencia durante la reproducción en Ableton Live 12, y en los demás DAW cuando estén disponibles.
+7. La versión CLAP del referente (no está instalada).
 
 Limitación a tener presente: la edición instalada es un trial de 7 días (instalado el 2026-11-15; según el manual, los días cuentan desde la activación).
 Las medidas pendientes hay que hacerlas antes de que caduque.
