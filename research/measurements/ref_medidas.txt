@@ -1,0 +1,77 @@
+== 1. Latencia por modo (48 kHz, bloque 256; impulso en la entrada, etapa 1 apagada) ==
+base_sync              declarada=     0 muestras (  0.000 ms) | pico de salida en +0 muestras (  0.000 ms) valor=+1.0000 energia=1.0000
+modo_midi              declarada=     0 muestras (  0.000 ms) | pico de salida en +0 muestras (  0.000 ms) valor=+1.0000 energia=1.0000
+modo_audio             declarada=   384 muestras (  8.000 ms) | pico de salida en +384 muestras (  8.000 ms) valor=+1.0000 energia=1.0000
+ceiling_limiter        declarada=   368 muestras (  7.667 ms) | pico de salida en +368 muestras (  7.667 ms) valor=+1.0000 energia=1.0000
+ceiling_soft           declarada=   368 muestras (  7.667 ms) | pico de salida en +368 muestras (  7.667 ms) valor=+0.9474 energia=0.9002
+ceiling_hard           declarada=   368 muestras (  7.667 ms) | pico de salida en +368 muestras (  7.667 ms) valor=+0.9920 energia=0.9868
+ringmod                declarada=   128 muestras (  2.667 ms) | pico de salida en +128 muestras (  2.667 ms) valor=+1.0000 energia=1.0000
+spectra                declarada=     0 muestras (  0.000 ms) | pico de salida en +0 muestras (  0.000 ms) valor=+1.0000 energia=1.0000
+adaptive               declarada=  9600 muestras (200.000 ms) | pico de salida en +9600 muestras (200.000 ms) valor=+1.0000 energia=1.0000
+true_multiband_24      declarada=     0 muestras (  0.000 ms) | pico de salida en +0 muestras (  0.000 ms) valor=+0.8949 energia=1.0000
+true_multiband_48      declarada=     0 muestras (  0.000 ms) | pico de salida en +0 muestras (  0.000 ms) valor=+0.8144 energia=1.0000
+true_multiband_6       declarada=     0 muestras (  0.000 ms) | pico de salida en +0 muestras (  0.000 ms) valor=+1.0000 energia=1.0000
+mono_maker             declarada=     0 muestras (  0.000 ms) | pico de salida en +0 muestras (  0.000 ms) valor=+1.0000 energia=1.0000
+align_delay_10ms       declarada=     0 muestras (  0.000 ms) | pico de salida en +480 muestras ( 10.000 ms) valor=+1.0000 energia=1.0000
+phase_90               declarada=     0 muestras (  0.000 ms) | pico de salida en +2 muestras (  0.042 ms) valor=+0.7532 energia=1.0000
+
+== 2. Latencia frente a frecuencia de muestreo (modo Audio; Ceiling Limiter; Adaptive; RingMod) ==
+ 44100 Hz | audio: decl=353 med=353 (8.005 ms) | limiter: decl=349 med=349 (7.914 ms) | adaptive: decl=8820 med=8820 (200.000 ms) | ringmod: decl=128 med=128 (2.902 ms)
+ 48000 Hz | audio: decl=384 med=384 (8.000 ms) | limiter: decl=368 med=368 (7.667 ms) | adaptive: decl=9600 med=9600 (200.000 ms) | ringmod: decl=128 med=128 (2.667 ms)
+ 88200 Hz | audio: decl=706 med=706 (8.005 ms) | limiter: decl=569 med=569 (6.451 ms) | adaptive: decl=17640 med=17640 (200.000 ms) | ringmod: decl=128 med=128 (1.451 ms)
+ 96000 Hz | audio: decl=768 med=768 (8.000 ms) | limiter: decl=608 med=608 (6.333 ms) | adaptive: decl=19200 med=19200 (200.000 ms) | ringmod: decl=128 med=128 (1.333 ms)
+
+== 3. Curvas de ganancia de las 10 formas (Sync 1/4, 120 BPM, entrada continua 0,5; ganancia = salida / 0,5) ==
+forma  1: min=0.0000 max=1.0000 salto max/muestra=0.02019 salto en el cierre de ciclo=0.02062
+          ganancia en [0, 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.98] del ciclo:
+          0.979 0.000 0.000 0.000 0.003 0.082 0.576 0.975 1.000 1.000 1.000 1.000 1.000 1.000
+forma  2: min=0.0000 max=1.0000 salto max/muestra=0.02019 salto en el cierre de ciclo=0.02062
+          ganancia en [0, 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.98] del ciclo:
+          0.979 0.000 0.000 0.020 0.144 0.363 0.826 0.998 1.000 1.000 1.000 1.000 1.000 1.000
+forma  3: min=0.0000 max=1.0000 salto max/muestra=0.02019 salto en el cierre de ciclo=0.02062
+          ganancia en [0, 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.98] del ciclo:
+          0.979 0.000 0.000 0.000 0.000 0.001 0.021 0.136 0.547 1.000 1.000 1.000 1.000 1.000
+forma  4: min=0.0000 max=1.0000 salto max/muestra=0.02019 salto en el cierre de ciclo=0.02062
+          ganancia en [0, 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.98] del ciclo:
+          0.021 1.000 1.000 1.000 1.000 1.000 1.000 1.000 0.421 0.000 0.000 0.000 0.000 0.000
+forma  5: min=0.0000 max=0.9890 salto max/muestra=0.00039 salto en el cierre de ciclo=0.00004
+          ganancia en [0, 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.98] del ciclo:
+          0.002 0.000 0.000 0.000 0.000 0.000 0.000 0.000 0.016 0.142 0.552 0.771 0.306 0.039
+forma  6: min=0.0000 max=1.0000 salto max/muestra=0.02019 salto en el cierre de ciclo=0.02062
+          ganancia en [0, 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.98] del ciclo:
+          0.979 0.000 0.000 0.000 0.000 0.000 0.299 0.997 1.000 1.000 1.000 1.000 1.000 1.000
+forma  7: min=0.0000 max=1.0000 salto max/muestra=0.02019 salto en el cierre de ciclo=0.02062
+          ganancia en [0, 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.98] del ciclo:
+          0.979 0.000 0.012 0.361 0.882 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000
+forma  8: min=0.0000 max=1.0000 salto max/muestra=0.02019 salto en el cierre de ciclo=0.02062
+          ganancia en [0, 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.98] del ciclo:
+          0.979 0.000 0.000 0.000 0.000 0.000 0.000 0.000 0.984 1.000 1.000 1.000 1.000 1.000
+forma  9: min=0.0000 max=1.0000 salto max/muestra=0.02019 salto en el cierre de ciclo=0.02062
+          ganancia en [0, 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.98] del ciclo:
+          0.021 1.000 1.000 1.000 1.000 0.945 0.647 0.353 0.147 0.037 0.002 0.000 0.000 0.000
+forma 10: min=0.5000 max=0.5000 salto max/muestra=0.00000 salto en el cierre de ciclo=0.00000
+          ganancia en [0, 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.98] del ciclo:
+          0.500 0.500 0.500 0.500 0.500 0.500 0.500 0.500 0.500 0.500 0.500 0.500 0.500 0.500
+
+== 4. Mix, Tension y Position sobre la forma 1 ==
+mix50       min=0.5000 en 0.027 del ciclo | 0.990 0.500 0.500 0.541 0.788 1.000 1.000 1.000
+tension0    min=0.0000 en 0.027 del ciclo | 0.979 0.000 0.000 0.000 0.041 1.000 1.000 1.000
+tension100  min=0.0000 en 0.027 del ciclo | 0.979 0.000 0.000 0.670 0.945 1.000 1.000 1.000
+pos-0.75    min=1.0000 en 0.000 del ciclo | 1.000 1.000 1.000 1.000 1.000 1.000 1.000 1.000
+pos+0.75    min=0.0000 en 0.024 del ciclo | 0.285 0.000 0.000 0.000 0.000 0.000 0.000 0.003
+
+== 5. Transporte detenido y cambio de tamaño de bloque (forma 1) ==
+bloque    32: min=0.00000 en la muestra 639 | ganancia al 10 % del ciclo=0.00000
+bloque    64: min=0.00000 en la muestra 639 | ganancia al 10 % del ciclo=0.00000
+bloque   128: min=0.00000 en la muestra 639 | ganancia al 10 % del ciclo=0.00000
+bloque   256: min=0.00000 en la muestra 639 | ganancia al 10 % del ciclo=0.00000
+bloque   512: min=0.00000 en la muestra 640 | ganancia al 10 % del ciclo=0.00000
+bloque  1024: min=0.00000 en la muestra 639 | ganancia al 10 % del ciclo=0.00000
+
+== 6. Disparo por audio (kick sintético en cada negra, entrada continua 0,5) ==
+Classic  declarada=384 | primera muestra con ganancia < 0,5 respecto al inicio del kick (sin compensar): [291, 291, 291, 291, 291] | compensada: [-93, -93, -93, -93, -93] | ganancia minima=0.0000
+Complex  declarada=384 | primera muestra con ganancia < 0,5 respecto al inicio del kick (sin compensar): [291, 291, 291, 291, 291] | compensada: [-93, -93, -93, -93, -93] | ganancia minima=0.0000
+Dense    declarada=384 | primera muestra con ganancia < 0,5 respecto al inicio del kick (sin compensar): [275, 275, 275, 275, 275] | compensada: [-109, -109, -109, -109, -109] | ganancia minima=0.0000
+
+== 7. Disparo MIDI (nota en cada negra) ==
+declarada=0 | primera muestra con ganancia < 0,5 respecto a la nota: 33 | min=0.0000

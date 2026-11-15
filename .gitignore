@@ -1,0 +1,6 @@
+build*/
+dist/
+*.log
+research/measurements/*.wav
+.vs/
+.DS_Store
