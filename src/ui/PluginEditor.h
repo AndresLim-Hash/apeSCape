@@ -98,7 +98,9 @@ private:
     enum Group { envelopeTools, scopeTools, audioTrigger, midiTrigger, syncTrigger, adaptiveGroup, spectraGroup, ringGroup, limiterGroup, softGroup, clipGroup,
                  interactionOff, ceilingOn, numGroups };
     std::array<std::vector<juce::Component*>, numGroups> groups;
-    int lastStage = -1;
+    int lastStage = -1, tick = 0;
+    ui::Playhead* playhead = nullptr;
+    juce::uint64 lastParamKey = 0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ApeScapeEditor)
 };

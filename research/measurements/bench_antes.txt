@@ -1,0 +1,42 @@
+﻿CONFIGURACION | 48 kHz / 256: media, peor bloque | 96 kHz / 256: media
+CPU | Sync, 1 etapa (por defecto)          |  0.36 % |  0.41 % |  0.72 %
+CPU | Sync, 4 etapas                       |  0.36 % |  0.48 % |  0.72 %
+CPU | MIDI                                 |  0.25 % |  0.29 % |  0.48 %
+CPU | Audio (detector Clásico)            |  0.35 % |  0.40 % |  0.71 %
+CPU | Audio (detector Complejo)            |  0.38 % |  0.51 % |  0.74 %
+CPU | Fase manual 45 grados + Delay 3 ms   |  0.59 % |  0.73 % |  1.15 %
+CPU | Audio + Adaptive                     |  0.67 % |  1.39 % |  1.36 %
+CPU | Spectra                              |  0.96 % |  1.18 % |  1.99 %
+CPU | RingMod                              |  0.39 % |  0.44 % |  0.77 %
+CPU | Multibanda 24 dB/oct                 |  0.55 % |  0.70 % |  1.06 %
+CPU | Multibanda 48 dB/oct                 |  0.68 % |  0.86 % |  1.40 %
+CPU | Mono Maker + anchura 130 %           |  0.39 % |  0.53 % |  0.76 %
+CPU | Limitador                            |  0.52 % |  0.65 % |  1.01 %
+CPU | Clip suave sin sobremuestreo         |  0.42 % |  0.45 % |  0.83 %
+CPU | Clip suave x4                        |  1.26 % |  1.45 % |  2.45 %
+CPU | Todo a la vez (Spectra)              |  2.70 % |  3.04 % |  5.43 %
+
+TAMANO DE BLOQUE, todo a la vez, 48 kHz
+BLOQUE |   16 | media  2.81 % | peor bloque  3.57 %
+BLOQUE |   32 | media  2.73 % | peor bloque  3.86 %
+BLOQUE |   64 | media  2.73 % | peor bloque  3.30 %
+BLOQUE |  128 | media  2.68 % | peor bloque  3.06 %
+BLOQUE |  256 | media  2.72 % | peor bloque  3.04 %
+BLOQUE |  512 | media  2.69 % | peor bloque  3.05 %
+BLOQUE | 1024 | media  2.75 % | peor bloque  3.04 %
+BLOQUE | 2048 | media  2.69 % | peor bloque  2.96 %
+
+PICO REAL | medidor de pico real activo (ventana abierta), por defecto |  0.70 %
+
+INSTANCIAS, 48 kHz / 256, cada una en su hilo a velocidad maxima (tiempo total / audio generado)
+INSTANCIAS | por defecto    |  1 | suma   0.35 % de un nucleo | la mas lenta  0.35 %
+INSTANCIAS | por defecto    |  8 | suma   3.77 % de un nucleo | la mas lenta  0.56 %
+INSTANCIAS | por defecto    | 16 | suma  10.90 % de un nucleo | la mas lenta  0.71 %
+INSTANCIAS | todo a la vez  |  1 | suma   2.69 % de un nucleo | la mas lenta  2.69 %
+INSTANCIAS | todo a la vez  |  8 | suma  29.90 % de un nucleo | la mas lenta  3.97 %
+INSTANCIAS | todo a la vez  | 16 | suma  94.73 % de un nucleo | la mas lenta  6.07 %
+
+VENTANA | Envolvente, tamano base            | 1200 x  757 | 13.02 % de un nucleo
+VENTANA | Scope, tamano base                 | 1200 x  757 |  6.51 % de un nucleo
+VENTANA | Envolvente, doble (4K)             | 2400 x 1537 | 17.97 % de un nucleo
+VENTANA | Scope, doble (4K)                  | 2400 x 1531 | 13.19 % de un nucleo

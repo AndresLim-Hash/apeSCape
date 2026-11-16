@@ -46,7 +46,85 @@ public:
         setTooltip (Theme::u8 ("Forma de la etapa elegida. En Personalizada: clic para añadir un punto, arrastrar para moverlo, "
                                "clic derecho para borrarlo, y arrastrar el rombo de un tramo para curvarlo. Mayús desactiva el ajuste a la rejilla. "
                                "En una forma de fábrica, arrastrar a los lados mueve el ducking dentro del ciclo y doble clic la convierte en Personalizada."));
+        setBufferedToImage (true);      // se guarda dibujado: solo se rehace cuando cambia lo que muestra
     }
+
+    /** Huella de todo lo que decide el dibujo de las etapas (parámetros, etapa elegida y formas personalizadas). */
+    juce::uint64 paramKey() const
+    {
+        juce::uint64 h = 1469598103934665603ull;
+        const auto mix = [&h] (double v)
+        {
+            juce::uint64 bits;
+            std::memcpy (&bits, &v, sizeof (bits));
+            h = (h ^ bits) * 1099511628211ull;
+        };
+        mix (proc.selectedStage);
+        mix (paramValue (proc, "trigger_mode"));
+        for (int s = 0; s < ape::numStages; ++s)
+        {
+            for (const char* name : { "on", "mix", "rate", "pos", "shape", "curve" })
+                mix (paramValue (proc, stageId (s, name)));
+            for (const auto& point : proc.getCustomShape (s).getPoints())
+            {
+                mix (point.x);
+                mix (point.y);
+                mix (point.curve);
+            }
+        }
+        return h;
+    }
+
+    /** Desde el temporizador: redibuja solo si ha cambiado algo de lo que se ve. */
+    void refresh()
+    {
+        juce::uint64 h = paramKey();
+        const auto mix = [&h] (double v)
+        {
+            juce::uint64 bits;
+            std::memcpy (&bits, &v, sizeof (bits));
+            h = (h ^ bits) * 1099511628211ull;
+        };
+        mix (proc.scopeView);
+        mix (snap);
+        mix (showSum);
+        mix (spanIndex);
+        mix (zoom);
+        mix (getWidth());
+        mix (getHeight());
+
+        // Las ondas de fondo son las del último tramo completo: cambian al empezar un tramo nuevo y, poco después, cuando
+        // termina de llegar la salida (que va retrasada la latencia del plugin).
+        const double beats = proc.scopeView ? spanBeats (spanIndex) : ApeScapeProcessor::rateBeats ((int) paramValue (proc, stageId (proc.selectedStage, "rate")));
+        const double now = proc.scope.playPosition.load (std::memory_order_relaxed);
+        const double rate = proc.getSampleRate() > 0.0 ? proc.getSampleRate() : 48000.0;
+        const double beatsPerSecond = proc.scope.bpm.load (std::memory_order_relaxed) / 60.0;
+        const double settle = (proc.getLatencySamples() / rate + 0.06) * beatsPerSecond;
+        mix (std::floor (now / beats));
+        if (settle < beats && beats * 2.0 <= ScopeData::beats)
+            mix (now - std::floor (now / beats) * beats > settle);
+        else
+            mix (std::floor (now / std::max (0.05, beatsPerSecond) * 6.0));     // tramo muy corto o muy largo: seis veces por segundo
+
+        if (h != lastKey)
+        {
+            lastKey = h;
+            repaint();
+        }
+    }
+
+    /** Posición horizontal del cursor de reproducción dentro del componente, o -1 si no se muestra. */
+    int playheadX() const
+    {
+        if (proc.scopeView || (int) paramValue (proc, "trigger_mode") != 0)
+            return -1;
+        const double beats = ApeScapeProcessor::rateBeats ((int) paramValue (proc, stageId (proc.selectedStage, "rate")));
+        const double now = proc.scope.playPosition.load (std::memory_order_relaxed);
+        const auto area = plot();
+        return (int) (area.getX() + area.getWidth() * (float) (now / beats - std::floor (now / beats)));
+    }
+
+    juce::Rectangle<int> plotBounds() const { return plot().toNearestInt(); }
 
     bool snap = true, showSum = false;
     int spanIndex = 3;             // Scope: 1/8, 1/4, 1/2, 1/1, 2/1
@@ -439,13 +517,7 @@ private:
             }
         }
 
-        // Posición de reproducción dentro del ciclo (solo tiene sentido en Sync).
-        if ((int) paramValue (proc, "trigger_mode") == 0)
-        {
-            const double phase = now / beats - std::floor (now / beats);
-            g.setColour (Theme::text.withAlpha (0.35f));
-            g.drawVerticalLine ((int) (area.getX() + area.getWidth() * (float) phase), area.getY(), area.getBottom());
-        }
+        // El cursor de reproducción lo dibuja un componente aparte (Playhead), para no rehacer todo esto en cada fotograma.
 
         g.setColour (Theme::dim);
         g.setFont (Theme::font (11.0f));
@@ -496,6 +568,20 @@ private:
     int dragPoint = -1, dragCurve = -1;
     bool draggingPosition = false;
     float startPosition = 0.0f, startCurve = 0.0f;
+    juce::uint64 lastKey = 0;
+};
+
+/** Cursor de reproducción sobre la envolvente: una línea que se mueve sola, sin redibujar lo que tiene debajo. */
+class Playhead : public juce::Component
+{
+public:
+    Playhead() { setInterceptsMouseClicks (false, false); }
+
+    void paint (juce::Graphics& g) override
+    {
+        g.setColour (Theme::text.withAlpha (0.35f));
+        g.fillRect (getLocalBounds().withWidth (1));
+    }
 };
 
 //==============================================================================
@@ -572,7 +658,7 @@ public:
         for (int i = 0; i < fftSize / 2; ++i)
         {
             const float db = juce::Decibels::gainToDecibels (buffer[(size_t) i] * 4.0f / (float) fftSize, -100.0f);
-            spectrum[(size_t) i] = std::max (db, spectrum[(size_t) i] - 1.5f);      // caída suave
+            spectrum[(size_t) i] = std::max (db, spectrum[(size_t) i] - 3.0f);      // caída suave (se refresca 15 veces por segundo)
         }
         repaint();
     }
@@ -717,9 +803,15 @@ public:
 
     void setLevel (float linear)
     {
+        const float newHeld = std::max (held, linear);
+        // Solo se redibuja si cambia lo que se ve: la barra (en pasos de 0,25 dB) o la lectura del máximo.
+        const int step = juce::roundToInt (juce::Decibels::gainToDecibels (linear, -60.0f) * 4.0f);
+        const bool changed = step != lastStep || newHeld != held;
         level = linear;
-        held = std::max (held, linear);
-        repaint();
+        held = newHeld;
+        lastStep = step;
+        if (changed)
+            repaint();
     }
 
     void mouseDown (const juce::MouseEvent&) override { held = 0.0f; repaint(); }
@@ -748,6 +840,7 @@ private:
     juce::String title;
     juce::Colour tint;
     float level = 0.0f, held = 0.0f;
+    int lastStep = -1000;
 };
 
 /** Indicador de coherencia entre kick y bajo: verde si se suman, rojo si se cancelan, apagado si no hay nada que medir. */
@@ -762,6 +855,8 @@ public:
 
     void setValue (float newValue)
     {
+        if (std::abs (newValue - value) < 0.005f)
+            return;
         value = newValue;
         repaint();
     }

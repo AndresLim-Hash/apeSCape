@@ -221,6 +221,7 @@ void ApeScapeEditor::buildDisplay()
 
     envelope = &put<ui::EnvelopeEditor> (displayArea.withTrimmedTop (30), proc);
     envelope->onEdited = [this] { canvas.repaint(); };
+    playhead = &put<ui::Playhead> (juce::Rectangle<int> (0, 0, 1, 1));
 
     // Herramientas de la envolvente (a la derecha de las pestañas).
     int x = displayArea.getRight();
@@ -520,12 +521,28 @@ void ApeScapeEditor::timerCallback()
                                        + u8 ("\ncoherencia ") + juce::String (last.correlationBefore, 2) + u8 (" → ") + juce::String (last.correlationAfter, 2)
                                      : juce::String(), juce::dontSendNotification);
 
-    envelope->repaint();
-    if (crossover->isShowing())
-        crossover->refresh();
-    for (auto* child : canvas.getChildren())
-        if (dynamic_cast<ui::ShapeTile*> (child) != nullptr || dynamic_cast<StageButton*> (child) != nullptr)
-            child->repaint();
+    // Solo se redibuja lo que ha cambiado: la envolvente guarda su imagen, el cursor es una línea aparte,
+    // y las miniaturas y los botones de etapa esperan a que cambie algún parámetro.
+    envelope->refresh();
+    const int playX = envelope->playheadX();
+    playhead->setVisible (playX >= 0);
+    if (playX >= 0)
+    {
+        const auto plot = envelope->plotBounds();
+        playhead->setBounds (envelope->getX() + playX, envelope->getY() + plot.getY(), 1, plot.getHeight());
+    }
+
+    if ((++tick & 1) == 0 && crossover->isShowing())
+        crossover->refresh();                   // el espectro, 15 veces por segundo
+
+    const auto key = envelope->paramKey();
+    if (key != lastParamKey)
+    {
+        lastParamKey = key;
+        for (auto* child : canvas.getChildren())
+            if (dynamic_cast<ui::ShapeTile*> (child) != nullptr || dynamic_cast<StageButton*> (child) != nullptr)
+                child->repaint();
+    }
 }
 
 //==============================================================================

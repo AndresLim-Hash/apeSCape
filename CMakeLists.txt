@@ -101,6 +101,21 @@ target_link_libraries(ApeHostTests
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
 
+# Banco de rendimiento: CPU por configuración, instancias y ventana.
+juce_add_console_app(ApeBench PRODUCT_NAME "ApeBench")
+target_sources(ApeBench PRIVATE tests/Bench.cpp ${APESCAPE_PLUGIN_SOURCES})
+target_compile_options(ApeBench PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+target_compile_definitions(ApeBench PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1 NOMINMAX
+    JucePlugin_Name="apeSCape" JucePlugin_VersionString="${PROJECT_VERSION}")
+target_link_libraries(ApeBench
+    PRIVATE
+        apescape_dsp
+        juce::juce_audio_utils
+        juce::juce_dsp
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags)
+
 # CLAP mediante el adaptador de la comunidad (JUCE 9.0.4 no trae CLAP propio).
 clap_juce_extensions_plugin(TARGET apeSCape
     CLAP_ID "com.blackpanda.apescape"

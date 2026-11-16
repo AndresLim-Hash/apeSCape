@@ -6,7 +6,8 @@ Procesador de sidechain multietapa: cuatro etapas de ducking en serie, multiband
 disparo Sync, MIDI y Audio, True Multiband, alineación de fase, Adaptive, Spectra, RingMod, Mono Maker, anchura, mezcla y
 Ceiling. VST3 y CLAP probados en Reaper; **sin probar todavía en Ableton ni en otros DAW**, y sin pasar validadores externos.
 Ver `docs/03-fase6-motor.md`, `docs/04-fase7-avanzado.md`, `docs/05-fase8-salida.md`, `docs/06-fase9-interfaz.md` y
-`docs/07-fase10-compatibilidad.md`.
+`docs/07-fase10-compatibilidad.md`. Rendimiento medido en `docs/08-fase11-optimizacion.md` (0,35 % de un núcleo por defecto,
+2,7 % con todo activado; `build\ApeBench_artefacts\Release\ApeBench.exe` lo repite).
 
 Pruebas: `build\ApeDspTests.exe`, `build\ApeAdvancedTests.exe`, `build\ApeOutputTests.exe`,
 `build\ApeHostTests_artefacts\Release\ApeHostTests.exe` (compatibilidad con DAW) y
