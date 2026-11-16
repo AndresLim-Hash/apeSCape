@@ -8,6 +8,7 @@
 #pragma once
 
 #include "adaptive/Adaptive.h"
+#include "ceiling/Ceiling.h"
 #include "core/DelayLine.h"
 #include "core/StageEngine.h"
 #include "detector/TransientDetector.h"
@@ -16,6 +17,7 @@
 #include "phase/Hilbert.h"
 #include "ringmod/RingMod.h"
 #include "spectral/Spectra.h"
+#include "stereo/Stereo.h"
 #include "sync/SyncClock.h"
 
 #include <array>
@@ -28,6 +30,7 @@ constexpr int customShapeIndex = factory::count;   // valor de StageParams::shap
 
 enum class TriggerMode { sync = 0, midi, audio };
 enum class Interaction { off = 0, adaptive, spectra, ringMod };
+enum class DuckTarget { stereo = 0, mid, side };    // a qué parte de la señal se aplica el ducking
 
 struct StageParams
 {
@@ -72,6 +75,23 @@ struct EngineParams
     float crossoverHighHz = 500.0f;
     CrossoverSlope slope = CrossoverSlope::db24;
     int soloBand = 0;              // 0 = ninguna, 1 = graves, 2 = medios, 3 = agudos
+
+    // Salida (Fase 8), en este orden: destino del ducking, mezcla, nivel, Mono Maker y anchura, Ceiling
+    DuckTarget duckTarget = DuckTarget::stereo;
+    float mix = 1.0f;              // 0 = señal original (alineada en el tiempo), 1 = procesada
+    float outputGainDb = 0.0f;
+    StereoParams stereo;
+    CeilingParams ceiling;
+};
+
+/** Lecturas para los medidores de la interfaz. Se actualizan una vez por bloque. */
+struct MeterReadings
+{
+    float kickPeak = 0.0f;         // pico del sidechain en el último bloque, lineal
+    float outputPeak = 0.0f;       // pico de muestra de la salida
+    float outputTruePeak = 0.0f;   // pico real entre muestras (x4); solo si se ha pedido
+    float ceilingReductionDb = 0.0f;
+    float correlation = 0.0f;
 };
 
 /** Nota MIDI dentro del bloque. */
@@ -98,6 +118,13 @@ public:
         ringMod.prepare (sampleRate);
         meter.prepare (sampleRate);
         capture.prepare (sampleRate);
+        stereo.prepare (sampleRate);
+        ceiling.prepare (sampleRate);
+        for (auto& up : meterUp)
+            up.prepare();
+        wetMix = 1.0f;
+        outputGain = 1.0f;
+        heldKick = heldOut = heldTrue = 0.0f;
         for (auto& stage : stages)
             stage.prepare (sampleRate);
 
@@ -135,7 +162,19 @@ public:
     int adaptiveCorrections() const noexcept { return adaptive.correctionCount(); }
 
     /** Latencia algorítmica que hay que declarar al DAW con estos parámetros. Solo la añaden el modo Audio y Adaptive. */
-    int latencySamples (const EngineParams& params) const noexcept { return audioLookahead (params) + adaptiveLookahead (params); }
+    int latencySamples (const EngineParams& params) const noexcept
+    {
+        return audioLookahead (params) + adaptiveLookahead (params) + ceiling.latencySamples (params.ceiling);
+    }
+
+    /** Hilo de la interfaz: lecturas de los medidores. El pico real cuesta CPU y solo se calcula si se pide. */
+    MeterReadings meters() const noexcept
+    {
+        return { publishedKickPeak.load (std::memory_order_relaxed), publishedOutPeak.load (std::memory_order_relaxed),
+                 publishedTruePeak.load (std::memory_order_relaxed), publishedReduction.load (std::memory_order_relaxed),
+                 publishedCorrelation.load (std::memory_order_relaxed) };
+    }
+    void requestTruePeak (bool wanted) noexcept { truePeakRequested.store (wanted, std::memory_order_relaxed); }
 
     /** Procesa en el sitio. sidechain puede ser nullptr (numSidechain = 0). notes: ordenadas por offset. */
     void process (float* const* channels, int numChannels, const float* const* sidechain, int numSidechain, int numSamples,
@@ -178,6 +217,11 @@ public:
         const float userAngle = params.phaseDegrees * (float) (pi / 180.0);
         const bool manualRotation = std::abs (std::remainder (params.phaseDegrees, 360.0f)) > 0.01f;
         const float polarityTarget = params.invert ? -1.0f : 1.0f;
+        const bool splitTarget = numChannels == 2 && params.duckTarget != DuckTarget::stereo;
+        const float outputGainTarget = std::pow (10.0f, std::clamp (params.outputGainDb, -24.0f, 12.0f) / 20.0f);
+        const bool measureTruePeak = truePeakRequested.load (std::memory_order_relaxed);
+        float kickPeak = 0.0f, blockPeak = 0.0f, blockTruePeak = 0.0f;
+        stereo.setParams (params.stereo);
         int nextNote = 0;
 
         for (int i = 0; i < numSamples; ++i)
@@ -298,9 +342,11 @@ public:
                 ringMod.setModulator (alignedKick, params.ringMod);
 
             float alignedMono = 0.0f;
+            float dry[maxChannels] = {}, ducked[maxChannels] = {}, unducked[maxChannels] = {};
             for (int c = 0; c < numChannels; ++c)
             {
                 float y = totalDelay > 0 ? plainDelay[(size_t) c].process (channels[c][i], totalDelay) : channels[c][i];
+                dry[c] = y;
                 if (rotating)
                 {
                     const float rotated = cosAngle * (totalDelay > 0 ? iDelay[(size_t) c].process ((float) inPhase[c], totalDelay) : (float) inPhase[c])
@@ -321,6 +367,7 @@ public:
                 {
                     double low, mid, high;
                     splitter[(size_t) c].process (y, low, mid, high);
+                    unducked[c] = (float) (params.soloBand == 1 ? low : params.soloBand == 2 ? mid : params.soloBand == 3 ? high : low + mid + high);
                     low *= gains[0];
                     mid *= gains[1];
                     high *= gains[2];
@@ -328,14 +375,67 @@ public:
                     y = (float) sum * gains[3];
                 }
                 else
+                {
+                    unducked[c] = y;
                     y *= gains[0] * gains[1] * gains[2] * gains[3];
-
-                channels[c][i] = std::isfinite (y) ? y : 0.0f;
+                }
+                ducked[c] = y;
             }
             alignActive = alignActive || alignSamples > 0;     // una vez usado sigue en la cadena, para poder fundir de vuelta a 0
             meter.process (alignedKick, alignedMono / (float) std::max (1, numChannels));
+
+            // --- Salida. Con todo en su valor neutro, la señal no pasa por ninguna operación.
+            float out[maxChannels] = { ducked[0], ducked[1] };
+            if (splitTarget)
+            {
+                // El ducking solo afecta al Mid o al Side; la otra parte se toma de la señal sin atenuar.
+                const float duckedMid = 0.5f * (ducked[0] + ducked[1]), duckedSide = 0.5f * (ducked[0] - ducked[1]);
+                const float cleanMid = 0.5f * (unducked[0] + unducked[1]), cleanSide = 0.5f * (unducked[0] - unducked[1]);
+                const float m = params.duckTarget == DuckTarget::mid ? duckedMid : cleanMid;
+                const float s = params.duckTarget == DuckTarget::mid ? cleanSide : duckedSide;
+                out[0] = m + s;
+                out[1] = m - s;
+            }
+
+            wetMix += std::clamp (std::clamp (params.mix, 0.0f, 1.0f) - wetMix, -fastSlew, fastSlew);
+            outputGain += std::clamp (outputGainTarget - outputGain, -fastSlew, fastSlew);
+            for (int c = 0; c < numChannels; ++c)
+            {
+                if (wetMix < 1.0f)
+                    out[c] = dry[c] + wetMix * (out[c] - dry[c]);
+                if (outputGain != 1.0f)
+                    out[c] *= outputGain;
+            }
+
+            if (numChannels == 2 && ! stereo.isNeutral())
+                stereo.process (out[0], out[1]);
+            ceiling.process (out, numChannels, params.ceiling);
+
+            for (int c = 0; c < numChannels; ++c)
+            {
+                const float value = std::isfinite (out[c]) ? out[c] : 0.0f;
+                channels[c][i] = value;
+                blockPeak = std::max (blockPeak, std::abs (value));
+                if (measureTruePeak)
+                {
+                    double high[Oversampler4::factor];
+                    meterUp[(size_t) c].up (value, high);
+                    for (const double v : high)
+                        blockTruePeak = std::max (blockTruePeak, (float) std::abs (v));
+                }
+            }
+            kickPeak = std::max (kickPeak, std::abs (kick));
         }
 
+        // Los picos se publican con caída lenta para que la interfaz, que mira unas 30 veces por segundo, no se los pierda.
+        const float decay = (float) std::exp (-(double) numSamples / (0.3 * sampleRate));
+        heldKick = std::max (kickPeak, heldKick * decay);
+        heldOut = std::max (blockPeak, heldOut * decay);
+        heldTrue = std::max (blockTruePeak, heldTrue * decay);
+        publishedKickPeak.store (heldKick, std::memory_order_relaxed);
+        publishedOutPeak.store (heldOut, std::memory_order_relaxed);
+        publishedTruePeak.store (heldTrue, std::memory_order_relaxed);
+        publishedReduction.store (std::min (ceiling.readReductionDb(), publishedReduction.load (std::memory_order_relaxed) * decay), std::memory_order_relaxed);
         publishedCorrelation.store (meter.value(), std::memory_order_relaxed);
         clock.endBlock (numSamples);
     }
@@ -391,5 +491,13 @@ private:
     float recentPeak = 0.0f, peakDecay = 1.0f;      // el golpe más fuerte reciente, referencia de «fuerte» y «flojo»
     float fastSlew = 1.0f, rotationCoef = 1.0f, rotationMix = 0.0f, polarity = 1.0f, cosAngle = 1.0f, sinAngle = 0.0f;
     std::atomic<float> publishedCorrelation { 0.0f };
+
+    // Salida y medidores
+    StereoProcessor stereo;
+    Ceiling ceiling;
+    std::array<Oversampler4, maxChannels> meterUp;
+    float wetMix = 1.0f, outputGain = 1.0f, heldKick = 0.0f, heldOut = 0.0f, heldTrue = 0.0f;
+    std::atomic<float> publishedKickPeak { 0.0f }, publishedOutPeak { 0.0f }, publishedTruePeak { 0.0f }, publishedReduction { 0.0f };
+    std::atomic<bool> truePeakRequested { false };
 };
 }

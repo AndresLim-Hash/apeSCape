@@ -15,6 +15,10 @@ public:
     /** Coherencia entre kick y bajo por debajo de 200 Hz, de -1 a 1, para el indicador de la interfaz. */
     float getCorrelation() const noexcept { return engine.correlation(); }
 
+    /** Medidores para la interfaz: picos de kick y salida, pico real, reducción del Ceiling y correlación. */
+    ape::MeterReadings getMeters() const noexcept { return engine.meters(); }
+    void requestTruePeak (bool wanted) noexcept { engine.requestTruePeak (wanted); }
+
     /** Último resultado del ajuste automático (Auto). */
     ape::AutoAlignResult getLastAutoAlign() const noexcept { return lastAutoAlign; }
 
@@ -96,6 +100,8 @@ private:
         specAmount, specMaxCut, specRelease, specThreshold, specFocus, specSmooth,
         ringType, ringAmount, ringSmooth, ringSens,
         mbOn, mbLow, mbHigh, mbSlope, mbSolo,
+        duckTarget, mix, outGain, monoOn, monoHz, monoSlope, width,
+        ceilMode, ceilLevel, ceilSoft, ceilLook, ceilRelease, ceilOversample,
         numExtra
     };
     std::array<std::atomic<float>*, numExtra> extra {};

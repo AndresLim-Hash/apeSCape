@@ -114,6 +114,21 @@ juce::AudioProcessorValueTreeState::ParameterLayout ApeScapeProcessor::createLay
     layout.add (floatParam ("mb_high", "Multibanda Cruce 2", skewed (31.5f, 16000.0f, 710.0f), 500.0f, "Hz"));
     layout.add (std::make_unique<Choice> (id ("mb_slope"), "Multibanda Pendiente", juce::StringArray { "6 dB/oct", "12 dB/oct", "24 dB/oct", "48 dB/oct" }, 2));
     layout.add (std::make_unique<Choice> (id ("mb_solo"), "Multibanda Escuchar banda", juce::StringArray { "Todas", "Graves", "Medios", "Agudos" }, 0));
+
+    // Fase 8: salida.
+    layout.add (std::make_unique<Choice> (id ("duck_target"), "Ducking sobre", juce::StringArray { text ("Estéreo"), "Solo Mid", "Solo Side" }, 0));
+    layout.add (floatParam ("mix", "Mezcla Dry/Wet", Range (0.0f, 100.0f, 0.01f), 100.0f, "%"));
+    layout.add (floatParam ("out_gain", "Nivel de salida", Range (-24.0f, 12.0f, 0.01f), 0.0f, "dB"));
+    layout.add (std::make_unique<Bool> (id ("mono_on"), "Mono Maker", false));
+    layout.add (floatParam ("mono_hz", "Mono Maker Frecuencia", Range (20.0f, 300.0f, 0.1f), 120.0f, "Hz"));
+    layout.add (std::make_unique<Choice> (id ("mono_slope"), "Mono Maker Pendiente", juce::StringArray { "6 dB/oct", "12 dB/oct", "24 dB/oct" }, 0));
+    layout.add (floatParam ("width", text ("Anchura estéreo"), Range (0.0f, 200.0f, 0.01f), 100.0f, "%"));
+    layout.add (std::make_unique<Choice> (id ("ceil_mode"), "Ceiling", juce::StringArray { "Apagado", "Limitador", "Clip suave", "Clip duro" }, 0));
+    layout.add (floatParam ("ceil_level", "Ceiling Techo", Range (-12.0f, 0.0f, 0.01f), 0.0f, "dB"));
+    layout.add (floatParam ("ceil_soft", "Ceiling Suavidad del clip", Range (0.0f, 100.0f, 0.01f), 50.0f, "%"));
+    layout.add (floatParam ("ceil_look", text ("Ceiling Anticipación del limitador"), Range (0.0f, 5.0f, 0.01f), 3.0f, "ms"));
+    layout.add (floatParam ("ceil_release", text ("Ceiling Recuperación del limitador"), skewed (10.0f, 500.0f, 80.0f), 80.0f, "ms"));
+    layout.add (std::make_unique<Bool> (id ("ceil_os"), "Ceiling Sobremuestreo x4 (clips)", false));
     return layout;
 }
 
@@ -153,7 +168,9 @@ ApeScapeProcessor::ApeScapeProcessor()
         "align_delay", "align_phase", "align_invert", "align_auto", "interaction", "adapt_look",
         "spec_amount", "spec_maxcut", "spec_release", "spec_thresh", "spec_focus", "spec_smooth",
         "ring_type", "ring_amount", "ring_smooth", "ring_sens",
-        "mb_on", "mb_low", "mb_high", "mb_slope", "mb_solo"
+        "mb_on", "mb_low", "mb_high", "mb_slope", "mb_solo",
+        "duck_target", "mix", "out_gain", "mono_on", "mono_hz", "mono_slope", "width",
+        "ceil_mode", "ceil_level", "ceil_soft", "ceil_look", "ceil_release", "ceil_os"
     };
     for (int i = 0; i < numExtra; ++i)
         extra[(size_t) i] = raw (extraIds[i]);
@@ -265,6 +282,20 @@ ape::EngineParams ApeScapeProcessor::readParams() const noexcept
     params.crossoverHighHz = get (extra[mbHigh]);
     params.slope = (ape::CrossoverSlope) (int) get (extra[mbSlope]);
     params.soloBand = (int) get (extra[mbSolo]);
+
+    params.duckTarget = (ape::DuckTarget) (int) get (extra[duckTarget]);
+    params.mix = get (extra[mix]) * 0.01f;
+    params.outputGainDb = get (extra[outGain]);
+    params.stereo.monoMaker = get (extra[monoOn]) > 0.5f;
+    params.stereo.monoHz = get (extra[monoHz]);
+    params.stereo.monoSlope = (int) get (extra[monoSlope]);
+    params.stereo.width = get (extra[width]) * 0.01f;
+    params.ceiling.mode = (ape::CeilingMode) (int) get (extra[ceilMode]);
+    params.ceiling.ceilingDb = get (extra[ceilLevel]);
+    params.ceiling.softness = get (extra[ceilSoft]) * 0.01f;
+    params.ceiling.lookaheadMs = get (extra[ceilLook]);
+    params.ceiling.releaseMs = get (extra[ceilRelease]);
+    params.ceiling.oversample = get (extra[ceilOversample]) > 0.5f;
     return params;
 }
 

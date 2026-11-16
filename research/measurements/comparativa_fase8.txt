@@ -1,0 +1,19 @@
+== Ceiling a 48 kHz: tono de 1 kHz a +6 dB (pico y distorsión) y de 5 kHz a +6 dB (aliasing = energía no armónica) ==
+   Limitador      referente  latencia  368 muestras ( 7.67 ms) | pico 1.0000 | THD   0.00 % | aliasing  -155.1 dB | CPU 2.006 %
+   Limitador      apeSCape   latencia  144 muestras ( 3.00 ms) | pico 1.0000 | THD   0.00 % | aliasing  -155.1 dB | CPU 0.477 %
+   Clip suave     referente  latencia  368 muestras ( 7.67 ms) | pico 0.9994 | THD  21.62 % | aliasing   -80.1 dB | CPU 2.998 %
+   Clip suave     apeSCape   latencia    0 muestras ( 0.00 ms) | pico 0.9993 | THD  21.62 % | aliasing   -26.9 dB | CPU 0.485 %
+   Clip duro      referente  latencia  368 muestras ( 7.67 ms) | pico 1.0000 | THD  23.31 % | aliasing   -53.3 dB | CPU 2.538 %
+   Clip duro      apeSCape   latencia    0 muestras ( 0.00 ms) | pico 1.0000 | THD  23.62 % | aliasing   -24.6 dB | CPU 0.384 %
+   Clip suave x4  apeSCape   latencia   32 muestras ( 0.67 ms) | pico 0.9327 | THD  23.28 % | aliasing   -65.2 dB | CPU 1.920 %
+   Clip duro x4   apeSCape   latencia   32 muestras ( 0.67 ms) | pico 0.9338 | THD  24.91 % | aliasing   -45.2 dB | CPU 1.167 %
+
+== Limitador: ráfaga de 1 kHz a +6 dB durante 0,5 s y luego a -12 dB ==
+   referente  pico máximo 1.0000 | recupera -3 dB en 45 ms, -1 dB en 124 ms, -0,1 dB en 304 ms
+   apeSCape   pico máximo 1.0000 | recupera -3 dB en 44 ms, -1 dB en 123 ms, -0,1 dB en 303 ms
+
+== Mono Maker a 120 Hz, impulso solo por la izquierda: nivel de L+R y del Side (L-R), en dB ==
+   referente 6 dB  L+R   0.00   0.00   0.00   0.00   0.00   0.00 | Side  -12.36   -7.05   -3.07   -1.04   -0.33   -0.08 | en [30, 60, 120, 240, 480, 2000] Hz
+   apeSCape 6 dB   L+R  -0.00  -0.00  -0.00  -0.00  -0.00  -0.00 | Side  -12.30   -6.98   -3.01   -0.97   -0.26   -0.02 | en [30, 60, 120, 240, 480, 2000] Hz
+   apeSCape 12 dB  L+R   0.00   0.00   0.00   0.00   0.00   0.00 | Side  -24.08  -12.29   -3.00   -0.26   -0.02   -0.00 | en [30, 60, 120, 240, 480, 2000] Hz
+   apeSCape 24 dB  L+R   0.00   0.00   0.00   0.00   0.00   0.00 | Side  -48.17  -24.58   -6.00   -0.52   -0.03   -0.00 | en [30, 60, 120, 240, 480, 2000] Hz

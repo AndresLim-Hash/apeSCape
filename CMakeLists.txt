@@ -78,6 +78,11 @@ target_link_libraries(ApeAdvancedTests PRIVATE apescape_dsp)
 target_compile_options(ApeAdvancedTests PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8 /W4>)
 add_test(NAME advanced COMMAND ApeAdvancedTests)
 
+add_executable(ApeOutputTests tests/OutputTests.cpp)
+target_link_libraries(ApeOutputTests PRIVATE apescape_dsp)
+target_compile_options(ApeOutputTests PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8 /W4>)
+add_test(NAME output COMMAND ApeOutputTests)
+
 option(APESCAPE_BUILD_TOOLS "Herramientas de medida (host de prueba)" ON)
 if(APESCAPE_BUILD_TOOLS)
     add_subdirectory(tools/refprobe)

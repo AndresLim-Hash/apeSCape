@@ -2,11 +2,11 @@
 
 Procesador de sidechain multietapa: cuatro etapas de ducking en serie, multibanda y alineación de fase entre kick y bajo.
 
-**Estado: procesamiento avanzado (Fase 7).** Cuatro etapas con 12 formas, disparo Sync, MIDI y Audio, True Multiband,
-alineación de fase, Adaptive, Spectra y RingMod. Sin interfaz propia todavía (muestra la lista de parámetros del DAW) y sin
-Mono Maker ni Ceiling. Ver `docs/03-fase6-motor.md` y `docs/04-fase7-avanzado.md`.
+**Estado: motor DSP completo (Fase 8).** Cuatro etapas con 12 formas, disparo Sync, MIDI y Audio, True Multiband,
+alineación de fase, Adaptive, Spectra, RingMod, Mono Maker, anchura, mezcla y Ceiling. **Sin interfaz propia todavía**:
+el DAW muestra la lista de 72 parámetros. Ver `docs/03-fase6-motor.md`, `docs/04-fase7-avanzado.md` y `docs/05-fase8-salida.md`.
 
-Pruebas: `build\ApeDspTests.exe` y `build\ApeAdvancedTests.exe`.
+Pruebas: `build\ApeDspTests.exe`, `build\ApeAdvancedTests.exe` y `build\ApeOutputTests.exe`.
 
 ## Compilar (Windows)
 
