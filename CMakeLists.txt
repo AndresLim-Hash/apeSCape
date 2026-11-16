@@ -43,7 +43,8 @@ juce_add_plugin(apeSCape
     AU_MAIN_TYPE kAudioUnitType_MusicEffect
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
-target_sources(apeSCape PRIVATE src/plugin/PluginProcessor.cpp)
+set(APESCAPE_PLUGIN_SOURCES src/plugin/PluginProcessor.cpp src/ui/PluginEditor.cpp)
+target_sources(apeSCape PRIVATE ${APESCAPE_PLUGIN_SOURCES})
 target_compile_options(apeSCape PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 target_compile_definitions(apeSCape PUBLIC
     JUCE_WEB_BROWSER=0
@@ -56,9 +57,25 @@ target_link_libraries(apeSCape
     PRIVATE
         apescape_dsp
         juce::juce_audio_utils
+        juce::juce_dsp
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
+        juce::juce_recommended_warning_flags)
+
+# Renderiza la ventana a PNG sin DAW, para revisar la interfaz.
+juce_add_console_app(ApeUiSnapshot PRODUCT_NAME "ApeUiSnapshot")
+target_sources(ApeUiSnapshot PRIVATE tests/UiSnapshot.cpp ${APESCAPE_PLUGIN_SOURCES})
+target_compile_options(ApeUiSnapshot PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+target_compile_definitions(ApeUiSnapshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1
+    JucePlugin_Name="apeSCape" JucePlugin_VersionString="${PROJECT_VERSION}")
+target_link_libraries(ApeUiSnapshot
+    PRIVATE
+        apescape_dsp
+        juce::juce_audio_utils
+        juce::juce_dsp
+    PUBLIC
+        juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
 
 # CLAP mediante el adaptador de la comunidad (JUCE 9.0.4 no trae CLAP propio).

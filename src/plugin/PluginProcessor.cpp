@@ -1,4 +1,5 @@
 #include "PluginProcessor.h"
+#include "../ui/PluginEditor.h"
 
 namespace
 {
@@ -28,7 +29,23 @@ juce::ParameterID id (const juce::String& name) { return { name, 1 }; }
 
 std::unique_ptr<Float> floatParam (const juce::String& paramId, const juce::String& name, Range range, float def, const char* unit = "")
 {
-    return std::make_unique<Float> (id (paramId), name, range, def, juce::AudioParameterFloatAttributes().withLabel (text (unit)));
+    // El valor se escribe ya con su unidad y con los decimales justos (y en kHz a partir de 1000 Hz).
+    const juce::String u = text (unit);
+    const auto toText = [u] (float v, int)
+    {
+        if (u == "Hz" && v >= 1000.0f)
+            return juce::String (v / 1000.0f, 2) + " kHz";
+        const bool whole = u == "%" || u == "Hz" || u == juce::String::fromUTF8 ("°");
+        return (whole && std::abs (v) >= 10.0f ? juce::String (juce::roundToInt (v)) : juce::String (v, std::abs (v) < 10.0f ? 2 : 1))
+               + (u.isNotEmpty() ? " " + u : juce::String());
+    };
+    const auto fromText = [] (const juce::String& s)
+    {
+        const float v = s.retainCharacters ("0123456789.,-").replaceCharacter (',', '.').getFloatValue();
+        return s.containsIgnoreCase ("k") ? v * 1000.0f : v;
+    };
+    return std::make_unique<Float> (id (paramId), name, range, def,
+                                    juce::AudioParameterFloatAttributes().withStringFromValueFunction (toText).withValueFromStringFunction (fromText));
 }
 
 Range skewed (float lo, float hi, float centre)
@@ -302,6 +319,8 @@ ape::EngineParams ApeScapeProcessor::readParams() const noexcept
 void ApeScapeProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     engine.prepare (sampleRate, samplesPerBlock);
+    kickHistory.assign ((size_t) (0.25 * sampleRate) + (size_t) samplesPerBlock + 16, 0.0f);     // cubre la latencia máxima más un bloque
+    kickWrite = 0;
     for (int s = 0; s < ape::numStages; ++s)
         engine.setCustomShape (s, customShapes[(size_t) s]);
     reportedLatency = engine.latencySamples (readParams());
@@ -352,7 +371,54 @@ void ApeScapeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
             sidechain[c] = sidechainBus.getReadPointer (c);
     }
 
-    engine.process (channels, numChannels, sidechain, numSidechain, buffer.getNumSamples(), transport, params, noteEvents.data(), numNotes);
+    // Scope: picos de kick y de entrada antes de procesar, y de salida después, colocados por posición musical.
+    const int numSamples = buffer.getNumSamples();
+    const double ppqPerSample = transport.bpm / (60.0 * getSampleRate());
+    const double startPpq = transport.playing && transport.hasPpq ? transport.ppq : freePpq;
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const double ppq = startPpq + ppqPerSample * i;
+        float kick = 0.0f, in = 0.0f;
+        for (int c = 0; c < numSidechain; ++c)
+            kick = std::max (kick, std::abs (sidechain[c][i]));
+        for (int c = 0; c < numChannels; ++c)
+            in = std::max (in, std::abs (channels[c][i]));
+        ScopeData::write (scope.kick, scopeColumn[0], ppq, kick);
+        ScopeData::write (scope.input, scopeColumn[1], ppq, in);
+
+        // El kick se guarda para sumarlo después a la salida, que llega con `reportedLatency` muestras de retraso.
+        float kickMono = 0.0f;
+        for (int c = 0; c < numSidechain; ++c)
+            kickMono += sidechain[c][i];
+        kickHistory[(size_t) ((kickWrite + i) % (int) kickHistory.size())] = numSidechain > 0 ? kickMono / (float) numSidechain : 0.0f;
+    }
+
+    engine.process (channels, numChannels, sidechain, numSidechain, numSamples, transport, params, noteEvents.data(), numNotes);
+
+    const double latencyPpq = ppqPerSample * reportedLatency;        // la salida corresponde a un momento anterior
+    for (int i = 0; i < numSamples; ++i)
+    {
+        float out = 0.0f, mono = 0.0f;
+        for (int c = 0; c < numChannels; ++c)
+        {
+            out = std::max (out, std::abs (channels[c][i]));
+            mono += channels[c][i];
+        }
+        mono /= (float) std::max (1, numChannels);
+        const int size = (int) kickHistory.size();
+        const float alignedKick = kickHistory[(size_t) (((kickWrite + i - reportedLatency) % size + size) % size)];
+        ScopeData::write (scope.output, scopeColumn[2], startPpq + ppqPerSample * i - latencyPpq, out);
+        ScopeData::write (scope.sum, scopeColumn[3], startPpq + ppqPerSample * i - latencyPpq, alignedKick + mono);
+
+        const int w = (waveWrite + i) % ScopeData::waveSize;
+        scope.wave[(size_t) w].store (mono, std::memory_order_relaxed);
+    }
+    kickWrite = (kickWrite + numSamples) % (int) kickHistory.size();
+    waveWrite = (waveWrite + numSamples) % ScopeData::waveSize;
+    scope.waveIndex.store (waveWrite, std::memory_order_relaxed);
+    freePpq = startPpq + ppqPerSample * numSamples;
+    scope.playPosition.store (freePpq, std::memory_order_relaxed);
+    scope.bpm.store (transport.bpm, std::memory_order_relaxed);
 
     // El cambio de latencia se declara al DAW; el aviso sale del hilo de audio sin bloquear.
     const int latency = engine.latencySamples (params);
@@ -365,7 +431,7 @@ void ApeScapeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
 
 juce::AudioProcessorEditor* ApeScapeProcessor::createEditor()
 {
-    return new juce::GenericAudioProcessorEditor (*this);   // interfaz provisional hasta la Fase 9
+    return new ApeScapeEditor (*this);
 }
 
 // --- Formas personalizadas y estado
@@ -396,12 +462,75 @@ ape::Shape ApeScapeProcessor::shapeFromString (const juce::String& source)
     return points.size() >= 2 ? ape::Shape (std::move (points)) : ape::Shape();
 }
 
-void ApeScapeProcessor::getStateInformation (juce::MemoryBlock& destData)
+juce::ValueTree ApeScapeProcessor::buildState()
 {
     auto state = parameters.copyState();
     state.setProperty ("stateVersion", 1, nullptr);
     for (int s = 0; s < ape::numStages; ++s)
         state.setProperty ("customShape" + juce::String (s + 1), shapeToString (customShapes[(size_t) s]), nullptr);
+    state.setProperty ("presetName", presetName, nullptr);
+    return state;
+}
+
+void ApeScapeProcessor::applyState (const juce::ValueTree& state)
+{
+    for (int s = 0; s < ape::numStages; ++s)
+        setCustomShape (s, shapeFromString (state.getProperty ("customShape" + juce::String (s + 1)).toString()));
+    presetName = state.getProperty ("presetName").toString();
+    parameters.replaceState (state.createCopy());
+    if (auto* auto_ = parameters.getParameter ("align_auto"))      // Auto es una pulsación: nunca se carga encendido
+        auto_->setValueNotifyingHost (0.0f);
+    if (onStateReplaced)
+        onStateReplaced();
+}
+
+juce::String ApeScapeProcessor::getStateAsXml()
+{
+    const auto xml = buildState().createXml();
+    return xml != nullptr ? xml->toString() : juce::String();
+}
+
+bool ApeScapeProcessor::setStateFromXml (const juce::String& text)
+{
+    const auto xml = juce::parseXML (text);
+    if (xml == nullptr || ! xml->hasTagName (parameters.state.getType()))
+        return false;
+    applyState (juce::ValueTree::fromXml (*xml));
+    return true;
+}
+
+void ApeScapeProcessor::resetToDefaults()
+{
+    for (auto* param : getParameters())
+        param->setValueNotifyingHost (param->getDefaultValue());
+    for (int s = 0; s < ape::numStages; ++s)
+        setCustomShape (s, ape::Shape());
+    presetName = {};
+    if (onStateReplaced)
+        onStateReplaced();
+}
+
+void ApeScapeProcessor::switchAb (int slot)
+{
+    if (slot == abSlot)
+        return;
+    abStates[abSlot] = getStateAsXml();
+    abSlot = slot;
+    if (abStates[slot].isNotEmpty())
+        setStateFromXml (abStates[slot]);
+}
+
+void ApeScapeProcessor::copyAbToOther()
+{
+    abStates[1 - abSlot] = getStateAsXml();
+}
+
+void ApeScapeProcessor::getStateInformation (juce::MemoryBlock& destData)
+{
+    auto state = buildState();
+    state.setProperty ("uiWidth", uiWidth, nullptr);
+    state.setProperty ("selectedStage", selectedStage, nullptr);
+    state.setProperty ("scopeView", scopeView, nullptr);
     if (const auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -413,9 +542,10 @@ void ApeScapeProcessor::setStateInformation (const void* data, int sizeInBytes)
         return;
 
     const auto state = juce::ValueTree::fromXml (*xml);
-    for (int s = 0; s < ape::numStages; ++s)
-        setCustomShape (s, shapeFromString (state.getProperty ("customShape" + juce::String (s + 1)).toString()));
-    parameters.replaceState (state);
+    uiWidth = state.getProperty ("uiWidth", 0);
+    selectedStage = juce::jlimit (0, ape::numStages - 1, (int) state.getProperty ("selectedStage", 0));
+    scopeView = state.getProperty ("scopeView", false);
+    applyState (state);
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

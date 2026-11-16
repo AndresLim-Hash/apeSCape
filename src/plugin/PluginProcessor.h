@@ -2,6 +2,8 @@
 #pragma once
 
 #include "../dsp/Engine.h"
+#include "Presets.h"
+#include "ScopeData.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -56,6 +58,30 @@ public:
     const ape::Shape& getCustomShape (int stage) const noexcept { return customShapes[(size_t) stage]; }
     void setCustomShape (int stage, const ape::Shape& shape);
 
+    // --- Para la interfaz (todo desde el hilo de mensajes, salvo `scope`, que escribe el audio)
+    ScopeData scope;
+    PresetFolder presets { "Presets", ".apepreset" };
+    PresetFolder shapePresets { "Formas", ".apeforma" };
+
+    /** Todo el plugin como texto XML (lo que guarda un preset global) y su carga. */
+    juce::String getStateAsXml();
+    bool setStateFromXml (const juce::String& xml);
+    void resetToDefaults();
+
+    /** Comparación A/B: dos copias completas del plugin. Cambiar guarda la actual y carga la otra. */
+    int getAbSlot() const noexcept { return abSlot; }
+    void switchAb (int slot);
+    void copyAbToOther();
+
+    /** Estado de la ventana, guardado con el proyecto. */
+    int uiWidth = 0;
+    int selectedStage = 0;
+    bool scopeView = false;
+    juce::String presetName;
+
+    /** Aviso a la interfaz de que el estado ha cambiado entero (preset, A/B, carga de proyecto). */
+    std::function<void()> onStateReplaced;
+
     /** Texto de una forma ("x,y,curva;x,y,curva;…"), para el estado del proyecto y los presets de forma. */
     static juce::String shapeToString (const ape::Shape& shape);
     static ape::Shape shapeFromString (const juce::String& text);
@@ -107,6 +133,14 @@ private:
     std::array<std::atomic<float>*, numExtra> extra {};
 
     void timerCallback() override;
+    juce::ValueTree buildState();
+    void applyState (const juce::ValueTree& state);
+    juce::String abStates[2];
+    int abSlot = 0;
+    int scopeColumn[4] = { -1, -1, -1, -1 };
+    std::vector<float> kickHistory { 0.0f };
+    int kickWrite = 0, waveWrite = 0;
+    double freePpq = 0.0;
     bool autoAlignPending = false;
     ape::AutoAlignResult lastAutoAlign;
 
