@@ -57,6 +57,15 @@ public:
         triggerDepth = depth;
     }
 
+    /** Ganancia que tendrá un ciclo disparado dentro de `samplesAhead` muestras si nada lo interrumpe (sin el suavizado). */
+    float peekTriggered (const ShapeTable& table, double phaseIncrement, int samplesAhead, float mix, float curve) const noexcept
+    {
+        const double future = phase + phaseIncrement * (double) samplesAhead;
+        if (! running || future < 0.0 || future >= 1.0)
+            return 1.0f;
+        return 1.0f - mix * triggerDepth * (1.0f - table.at (warpPhase (future, curve)));
+    }
+
     void noteOn() noexcept { ++heldNotes; }
     void noteOff() noexcept { heldNotes = std::max (0, heldNotes - 1); }
     void allNotesOff() noexcept { heldNotes = 0; }

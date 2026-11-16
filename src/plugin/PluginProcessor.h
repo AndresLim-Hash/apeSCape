@@ -5,10 +5,18 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-class ApeScapeProcessor final : public juce::AudioProcessor
+class ApeScapeProcessor final : public juce::AudioProcessor,
+                                private juce::Timer
 {
 public:
     ApeScapeProcessor();
+    ~ApeScapeProcessor() override { stopTimer(); }
+
+    /** Coherencia entre kick y bajo por debajo de 200 Hz, de -1 a 1, para el indicador de la interfaz. */
+    float getCorrelation() const noexcept { return engine.correlation(); }
+
+    /** Último resultado del ajuste automático (Auto). */
+    ape::AutoAlignResult getLastAutoAlign() const noexcept { return lastAutoAlign; }
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -80,6 +88,21 @@ private:
     std::atomic<float>* detShift = nullptr;
     std::atomic<float>* detLookahead = nullptr;
     std::atomic<float>* detDynamic = nullptr;
+
+    // Parámetros de la Fase 7, por índice (los identificadores están en PluginProcessor.cpp, en el mismo orden).
+    enum Extra
+    {
+        alignDelay, alignPhase, alignInvert, alignAuto, interaction, adaptLook,
+        specAmount, specMaxCut, specRelease, specThreshold, specFocus, specSmooth,
+        ringType, ringAmount, ringSmooth, ringSens,
+        mbOn, mbLow, mbHigh, mbSlope, mbSolo,
+        numExtra
+    };
+    std::array<std::atomic<float>*, numExtra> extra {};
+
+    void timerCallback() override;
+    bool autoAlignPending = false;
+    ape::AutoAlignResult lastAutoAlign;
 
     static constexpr int maxNotesPerBlock = 256;
     std::array<ape::NoteEvent, maxNotesPerBlock> noteEvents;

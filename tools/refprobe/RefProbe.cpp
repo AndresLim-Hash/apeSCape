@@ -124,6 +124,7 @@ std::vector<float> renderMain (const juce::String& kind, int frames, double rate
     const auto parts = juce::StringArray::fromTokens (kind, ":", "");
     const double notes[] = { 55.0, 65.41, 73.42, 82.41 };
     double phase = 0.0;
+    uint32_t seed = 7;
 
     for (int s = 0; s < frames; ++s)
     {
@@ -144,6 +145,16 @@ std::vector<float> renderMain (const juce::String& kind, int frames, double rate
         {
             phase += twoPi * notes[(int) (t / beatSeconds) % 4] / rate;
             m = 0.4f * (float) std::sin (phase) + 0.2f * (float) std::sin (2.0 * phase);
+        }
+        else if (kind == "phase55")   // 55 Hz que entra con una fase distinta en cada negra
+        {
+            const int beatSamples = (int) (beatSeconds * rate);
+            if (s % beatSamples == 0)
+            {
+                seed = seed * 1664525u + 1013904223u;
+                phase = twoPi * (double) (seed >> 8) / 16777216.0;
+            }
+            m = 0.5f * (float) std::sin (twoPi * 55.0 * (double) (s % beatSamples) / rate + phase);
         }
         else if (parts[0] == "tone") m = parts[2].getFloatValue() * (float) std::sin (twoPi * parts[1].getDoubleValue() * t);
         else if (parts[0] == "burst") m = ((t >= 0.5 && t < 1.0) ? 2.0f : 0.25f) * (float) std::sin (twoPi * parts[1].getDoubleValue() * t);
@@ -194,6 +205,13 @@ std::vector<float> renderSidechain (const juce::String& kind, int frames, double
     if (parts[0] == "tone")
         for (int s = 0; s < frames; ++s)
             out[(size_t) s] = parts[2].getFloatValue() * (float) std::sin (twoPi * parts[1].getDoubleValue() * (double) s / rate);
+
+    if (kind == "tonal55")   // kick con la cola afinada en 55 Hz, en cada negra
+        for (int s = 0; s < frames; ++s)
+        {
+            const double t = (double) (s % (int) (beatSeconds * rate)) / rate;
+            out[(size_t) s] = (float) (0.8 * std::sin (twoPi * 55.0 * t) * std::exp (-t / 0.15));
+        }
     return out;
 }
 

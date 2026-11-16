@@ -1,0 +1,23 @@
+== Latencia declarada (48 kHz) y CPU (% de tiempo real, 1 instancia, 1 hilo, i9-11980HK, 48 kHz / bloque 256, mejor de 3) ==
+   todo apagado (solo etapa 1)  | referente:     0 muestras (  0.00 ms), CPU 1.579 % | apeSCape:     0 muestras (  0.00 ms), CPU 0.256 %
+   True Multiband 24 dB         | referente:     0 muestras (  0.00 ms), CPU 2.466 % | apeSCape:     0 muestras (  0.00 ms), CPU 0.438 %
+   Phase 90                     | referente:     0 muestras (  0.00 ms), CPU 2.091 % | apeSCape:     0 muestras (  0.00 ms), CPU 0.477 %
+   Spectra                      | referente:     0 muestras (  0.00 ms), CPU 3.208 % | apeSCape:     0 muestras (  0.00 ms), CPU 0.920 %
+   RingMod                      | referente:   128 muestras (  2.67 ms), CPU 3.048 % | apeSCape:     0 muestras (  0.00 ms), CPU 0.292 %
+   Adaptive                     | referente:  9600 muestras (200.00 ms), CPU 2.986 % | apeSCape:  4800 muestras (100.00 ms), CPU 0.592 %
+
+== Spectra al 100 %: ganancia (dB) del bajo según su frecuencia, con el sidechain en 50 Hz continuo ==
+   referente  55 Hz -17.93 | 110 Hz  -5.38 | 220 Hz  -0.74 | 1100 Hz  -0.02
+   apeSCape   55 Hz -23.68 | 110 Hz  -6.10 | 220 Hz  -1.21 | 1100 Hz  -0.06
+== Spectra: recuperación tras un kick aislado (bajo de 55 Hz, un kick cada 2 s) ==
+   referente  corte máximo  -20.9 dB a los   73 ms | de vuelta a -1 dB a los  1037 ms del golpe
+   apeSCape   corte máximo  -19.5 dB a los   91 ms | de vuelta a -1 dB a los   400 ms del golpe
+
+== RingMod al 100 %, Suave 0: tono de 1 kHz con sidechain de 50 Hz a 0,25 ==
+   referente  latencia  128 muestras | ganancia mín 0.02, máx 0.92 | energía fuera del tono y de sus bandas laterales: -165.6 dB | continua +0.00000
+   apeSCape   latencia    0 muestras | ganancia mín 0.02, máx 0.95 | energía fuera del tono y de sus bandas laterales: -137.2 dB | continua +0.00035
+
+== Adaptive: kick con cola en 55 Hz y bajo de 55 Hz que entra con fase distinta en cada negra ==
+   energía de kick + bajo del 10 al 50 % de cada negra, con Adaptive respecto a sin él (positivo = se suman mejor)
+   referente  latencia  9600 muestras (200 ms) | media +2.27 dB | peor golpe +0.03 dB | mejor +5.14 dB
+   apeSCape   latencia  4800 muestras (100 ms) | media +2.00 dB | peor golpe -0.03 dB | mejor +4.51 dB

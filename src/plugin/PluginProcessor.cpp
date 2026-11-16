@@ -91,6 +91,29 @@ juce::AudioProcessorValueTreeState::ParameterLayout ApeScapeProcessor::createLay
     layout.add (floatParam ("det_shift", "Detector Desplazar", Range (-4.0f, 4.0f, 0.01f), 0.0f, "ms"));
     layout.add (floatParam ("det_look", text ("Detector Anticipación"), Range (0.0f, 8.0f, 0.01f), 5.0f, "ms"));
     layout.add (floatParam ("det_dyn", text ("Detector Profundidad según golpe"), Range (0.0f, 100.0f, 0.01f), 0.0f, "%"));
+
+    // Fase 7. El orden coincide con el enum Extra de la cabecera.
+    layout.add (floatParam ("align_delay", text ("Alineación Delay"), Range (0.0f, 20.0f, 0.01f), 0.0f, "ms"));
+    layout.add (floatParam ("align_phase", text ("Alineación Fase"), Range (0.0f, 360.0f, 0.1f), 0.0f, "°"));
+    layout.add (std::make_unique<Bool> (id ("align_invert"), text ("Alineación Invertir polaridad"), false));
+    layout.add (std::make_unique<Bool> (id ("align_auto"), text ("Alineación Auto (pulsar)"), false));
+    layout.add (std::make_unique<Choice> (id ("interaction"), text ("Interacción"), juce::StringArray { "Apagada", "Adaptive", "Spectra", "RingMod" }, 0));
+    layout.add (floatParam ("adapt_look", text ("Adaptive Anticipación"), Range (20.0f, 200.0f, 0.1f), 100.0f, "ms"));
+    layout.add (floatParam ("spec_amount", "Spectra Cantidad", Range (0.0f, 100.0f, 0.01f), 50.0f, "%"));
+    layout.add (floatParam ("spec_maxcut", text ("Spectra Corte máximo"), Range (6.0f, 36.0f, 0.1f), 24.0f, "dB"));
+    layout.add (floatParam ("spec_release", text ("Spectra Recuperación"), skewed (10.0f, 1000.0f, 120.0f), 120.0f, "ms"));
+    layout.add (floatParam ("spec_thresh", "Spectra Umbral", Range (-80.0f, -20.0f, 0.1f), -50.0f, "dB"));
+    layout.add (floatParam ("spec_focus", "Spectra Foco hasta", skewed (60.0f, 20000.0f, 1000.0f), 20000.0f, "Hz"));
+    layout.add (floatParam ("spec_smooth", "Spectra Suavizado", Range (0.0f, 100.0f, 0.01f), 30.0f, "%"));
+    layout.add (std::make_unique<Choice> (id ("ring_type"), "RingMod Tipo", juce::StringArray { "Amplitud", "Anillo" }, 0));
+    layout.add (floatParam ("ring_amount", "RingMod Cantidad", Range (0.0f, 100.0f, 0.01f), 50.0f, "%"));
+    layout.add (floatParam ("ring_smooth", "RingMod Suave", Range (0.0f, 100.0f, 0.01f), 0.0f, "%"));
+    layout.add (floatParam ("ring_sens", "RingMod Sensibilidad", Range (0.0f, 100.0f, 0.01f), 50.0f, "%"));
+    layout.add (std::make_unique<Bool> (id ("mb_on"), "True Multiband", false));
+    layout.add (floatParam ("mb_low", "Multibanda Cruce 1", skewed (25.0f, 12700.0f, 560.0f), 100.0f, "Hz"));
+    layout.add (floatParam ("mb_high", "Multibanda Cruce 2", skewed (31.5f, 16000.0f, 710.0f), 500.0f, "Hz"));
+    layout.add (std::make_unique<Choice> (id ("mb_slope"), "Multibanda Pendiente", juce::StringArray { "6 dB/oct", "12 dB/oct", "24 dB/oct", "48 dB/oct" }, 2));
+    layout.add (std::make_unique<Choice> (id ("mb_solo"), "Multibanda Escuchar banda", juce::StringArray { "Todas", "Graves", "Medios", "Agudos" }, 0));
     return layout;
 }
 
@@ -125,6 +148,58 @@ ApeScapeProcessor::ApeScapeProcessor()
     detShift = raw ("det_shift");
     detLookahead = raw ("det_look");
     detDynamic = raw ("det_dyn");
+
+    static const char* const extraIds[numExtra] = {
+        "align_delay", "align_phase", "align_invert", "align_auto", "interaction", "adapt_look",
+        "spec_amount", "spec_maxcut", "spec_release", "spec_thresh", "spec_focus", "spec_smooth",
+        "ring_type", "ring_amount", "ring_smooth", "ring_sens",
+        "mb_on", "mb_low", "mb_high", "mb_slope", "mb_solo"
+    };
+    for (int i = 0; i < numExtra; ++i)
+        extra[(size_t) i] = raw (extraIds[i]);
+
+    startTimerHz (15);
+}
+
+// Ajuste automático: al pulsar Auto se pide una captura; cuando el audio la entrega, se analiza aquí (fuera del hilo
+// de audio) y el resultado se escribe en Delay y en la polaridad como lo haría el usuario.
+void ApeScapeProcessor::timerCallback()
+{
+    auto& capture = engine.alignCapture();
+    const bool pressed = extra[alignAuto]->load() > 0.5f;
+
+    if (pressed && ! autoAlignPending)
+    {
+        autoAlignPending = true;
+        capture.request();
+    }
+    else if (autoAlignPending && capture.isReady())
+    {
+        lastAutoAlign = ape::analyseAlignment (capture.kickData(), capture.bassData(), getSampleRate());
+        capture.release();
+        autoAlignPending = false;
+
+        const auto set = [this] (const char* paramId, float value)
+        {
+            if (auto* param = parameters.getParameter (paramId))
+            {
+                param->beginChangeGesture();
+                param->setValueNotifyingHost (param->convertTo0to1 (value));
+                param->endChangeGesture();
+            }
+        };
+        if (lastAutoAlign.valid)
+        {
+            set ("align_delay", lastAutoAlign.delayMs);
+            set ("align_invert", lastAutoAlign.invert ? 1.0f : 0.0f);
+        }
+        set ("align_auto", 0.0f);
+    }
+    else if (! pressed && autoAlignPending && ! capture.isReady())
+    {
+        capture.release();          // se soltó antes de que llegara un kick
+        autoAlignPending = false;
+    }
 }
 
 bool ApeScapeProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -169,6 +244,27 @@ ape::EngineParams ApeScapeProcessor::readParams() const noexcept
     params.shiftMs = get (detShift);
     params.lookaheadMs = get (detLookahead);
     params.dynamicDepth = get (detDynamic) * 0.01f;
+
+    params.alignDelayMs = get (extra[alignDelay]);
+    params.phaseDegrees = get (extra[alignPhase]);
+    params.invert = get (extra[alignInvert]) > 0.5f;
+    params.interaction = (ape::Interaction) (int) get (extra[interaction]);
+    params.adaptiveLookaheadMs = get (extra[adaptLook]);
+    params.spectra.amount = get (extra[specAmount]) * 0.01f;
+    params.spectra.maxCutDb = get (extra[specMaxCut]);
+    params.spectra.releaseMs = get (extra[specRelease]);
+    params.spectra.thresholdDb = get (extra[specThreshold]);
+    params.spectra.focusHz = get (extra[specFocus]);
+    params.spectra.smooth = get (extra[specSmooth]) * 0.01f;
+    params.ringMod.type = (ape::RingModType) (int) get (extra[ringType]);
+    params.ringMod.amount = get (extra[ringAmount]) * 0.01f;
+    params.ringMod.smooth = get (extra[ringSmooth]) * 0.01f;
+    params.ringMod.sensitivity = get (extra[ringSens]) * 0.01f;
+    params.multiband = get (extra[mbOn]) > 0.5f;
+    params.crossoverLowHz = get (extra[mbLow]);
+    params.crossoverHighHz = get (extra[mbHigh]);
+    params.slope = (ape::CrossoverSlope) (int) get (extra[mbSlope]);
+    params.soloBand = (int) get (extra[mbSolo]);
     return params;
 }
 
