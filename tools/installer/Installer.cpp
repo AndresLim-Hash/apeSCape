@@ -26,6 +26,7 @@ const wchar_t* const appName = L"apeSCape";
 const wchar_t* const version = APE_VERSION_W;
 const wchar_t* const uninstallKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\BlackPanda apeSCape";
 const wchar_t* const uninstallerName = L"Desinstalar apeSCape.exe";
+const wchar_t* const brandFolder = L"Blackpanda";
 
 std::ofstream logFile;
 
@@ -92,6 +93,7 @@ int relaunchElevated (const std::wstring& arguments)
 struct Targets
 {
     fs::path vst3Bundle, clapFile, appFolder;
+    fs::path oldVst3Bundle, oldClapFile;      // donde lo dejaban las versiones anteriores (sueltos en la raíz): se retiran
     bool system = true;        // false: carpeta de pruebas, sin registro
 };
 
@@ -101,16 +103,21 @@ Targets targetsFor (const std::wstring& testFolder)
     if (! testFolder.empty())
     {
         const fs::path base (testFolder);
-        t.vst3Bundle = base / L"VST3" / L"apeSCape.vst3";
-        t.clapFile = base / L"CLAP" / L"apeSCape.clap";
-        t.appFolder = base / L"BlackPanda" / L"apeSCape";
+        t.vst3Bundle = base / L"VST3" / brandFolder / L"apeSCape.vst3";
+        t.clapFile = base / L"CLAP" / brandFolder / L"apeSCape.clap";
+        t.appFolder = base / brandFolder / L"apeSCape";
+        t.oldVst3Bundle = base / L"VST3" / L"apeSCape.vst3";
+        t.oldClapFile = base / L"CLAP" / L"apeSCape.clap";
         t.system = false;
         return t;
     }
+    // Todos los plugins de la marca van juntos en una subcarpeta «Blackpanda» de cada carpeta de plugins.
     const fs::path common (knownFolder (FOLDERID_ProgramFilesCommon)), programs (knownFolder (FOLDERID_ProgramFiles));
-    t.vst3Bundle = common / L"VST3" / L"apeSCape.vst3";
-    t.clapFile = common / L"CLAP" / L"apeSCape.clap";
-    t.appFolder = programs / L"BlackPanda" / L"apeSCape";
+    t.vst3Bundle = common / L"VST3" / brandFolder / L"apeSCape.vst3";
+    t.clapFile = common / L"CLAP" / brandFolder / L"apeSCape.clap";
+    t.appFolder = programs / brandFolder / L"apeSCape";
+    t.oldVst3Bundle = common / L"VST3" / L"apeSCape.vst3";
+    t.oldClapFile = common / L"CLAP" / L"apeSCape.clap";
     return t;
 }
 
@@ -177,9 +184,19 @@ std::wstring install (const Targets& t)
         total += written;
     }
 
+    // Copias de versiones anteriores fuera de la carpeta de la marca: se quitan, o el DAW vería el plugin dos veces.
+    std::error_code error;
+    for (const auto& old : { t.oldVst3Bundle, t.oldClapFile })
+        if (fs::exists (old))
+        {
+            fs::remove_all (old, error);
+            log (std::wstring (fs::exists (old) ? L"AVISO no se ha podido quitar la copia antigua " : L"QUITADA copia antigua ") + old.wstring());
+            if (fs::exists (old))
+                return L"Hay una copia antigua que no se ha podido quitar:\n" + old.wstring() + L"\n\nSi tu DAW está abierto, ciérralo y vuelve a intentarlo.";
+        }
+
     // El desinstalador es una copia de este mismo programa.
     const fs::path uninstaller = t.appFolder / uninstallerName;
-    std::error_code error;
     if (fs::path (ownPath()) != uninstaller)
         CopyFileW (ownPath().c_str(), uninstaller.c_str(), FALSE);
     log (L"OK    " + uninstaller.wstring());
@@ -223,6 +240,11 @@ std::wstring uninstall (const Targets& t)
     removeItem (t.vst3Bundle);
     removeItem (t.clapFile);
     removeItem (t.appFolder / L"Manual-apeSCape.pdf");
+    removeItem (t.oldVst3Bundle);
+    removeItem (t.oldClapFile);
+    // Las carpetas de la marca solo se quitan si quedan vacías: pueden tener otros plugins de Blackpanda.
+    fs::remove (t.vst3Bundle.parent_path(), error);
+    fs::remove (t.clapFile.parent_path(), error);
 
     if (t.system)
     {
@@ -307,7 +329,7 @@ int WINAPI wWinMain (HINSTANCE, HINSTANCE, PWSTR commandLine, int)
         {
             if (code == 0)
                 MessageBoxW (nullptr, remove ? L"apeSCape se ha desinstalado."
-                                             : L"apeSCape se ha instalado.\n\nVuelve a escanear los plugins en tu DAW.\nEl manual está en la carpeta de BlackPanda, dentro de Archivos de programa.",
+                                             : L"apeSCape se ha instalado.\n\nVuelve a escanear los plugins en tu DAW.\nEl manual está en la carpeta Blackpanda, dentro de Archivos de programa.",
                              title.c_str(), MB_OK | MB_ICONINFORMATION);
             else if (code == 1)
                 MessageBoxW (nullptr, L"No se ha hecho ningún cambio: hace falta el permiso de administrador.", title.c_str(), MB_OK | MB_ICONWARNING);

@@ -118,7 +118,8 @@ Para publicar una versión: cambiar `VERSION` en `CMakeLists.txt` y el número e
 `build.bat`, pasar las pruebas y el validador.
 
 El instalador (`tools/installer`) es propio, sin herramientas externas: un `.exe` con el VST3, el CLAP y el manual como
-recursos. Opciones: `/silencioso`, `/desinstalar` y `/carpeta <ruta>` (instala bajo una carpeta, sin permisos ni registro;
+recursos. Instala en la subcarpeta `Blackpanda` de `Common Files\VST3` y de `Common Files\CLAP`, que comparten todos los
+plugins de la marca, y retira las copias sueltas de versiones anteriores. Opciones: `/silencioso`, `/desinstalar` y `/carpeta <ruta>` (instala bajo una carpeta, sin permisos ni registro;
 es como se prueba). **No está firmado**: Windows muestra el aviso de SmartScreen.
 
 ## Pruebas

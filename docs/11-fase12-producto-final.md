@@ -22,8 +22,9 @@ material real ni se ha abierto en Ableton**, y eso es lo que falta para darlo po
 
 Propio, en C++, sin herramientas externas (`tools/installer`). Un solo `.exe` con el VST3, el CLAP y el manual dentro.
 
-- Pregunta, pide permiso de administrador y copia a `Common Files\VST3`, `Common Files\CLAP` y
-  `Archivos de programa\BlackPanda\apeSCape` (manual y desinstalador).
+- Pregunta, pide permiso de administrador y copia a `Common Files\VST3\Blackpanda`, `Common Files\CLAP\Blackpanda` y
+  `Archivos de programa\Blackpanda\apeSCape` (manual y desinstalador). **Todos los plugins de la marca van en esa subcarpeta
+  `Blackpanda`** (también BeatShuffler y Reanima); las copias sueltas de versiones anteriores se retiran al instalar.
 - Se registra en «Aplicaciones y características» de Windows.
 - Escribe cada archivo primero aparte y lo cambia al final: si el DAW tiene el plugin abierto, falla con un mensaje claro y
   deja intacto lo que había.
