@@ -1,0 +1,31 @@
+// Lo genera CMake: mete en el instalador los binarios recién compilados y el manual.
+#include "resource.h"
+#include <winver.h>
+
+IDR_VST3_BINARY     RCDATA "@APE_PAYLOAD_VST3@"
+IDR_VST3_MODULEINFO RCDATA "@APE_PAYLOAD_MODULEINFO@"
+IDR_CLAP_BINARY     RCDATA "@APE_PAYLOAD_CLAP@"
+IDR_MANUAL          RCDATA "@APE_PAYLOAD_MANUAL@"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+PRODUCTVERSION @PROJECT_VERSION_MAJOR@,@PROJECT_VERSION_MINOR@,@PROJECT_VERSION_PATCH@,0
+FILEOS VOS_NT_WINDOWS32
+FILETYPE VFT_APP
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "0C0A04B0"
+        BEGIN
+            VALUE "CompanyName", "BlackPanda"
+            VALUE "FileDescription", "Instalador de apeSCape"
+            VALUE "ProductName", "apeSCape"
+            VALUE "FileVersion", "@PROJECT_VERSION@"
+            VALUE "ProductVersion", "@PROJECT_VERSION@"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0C0A, 1200
+    END
+END

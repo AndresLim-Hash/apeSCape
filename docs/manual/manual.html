@@ -1,0 +1,317 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>apeSCape · Manual de usuario</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 10.5pt; line-height: 1.45; color: #1b1f24; max-width: 800px; margin: 0 auto; padding: 0 12px; }
+  h1 { font-size: 26pt; margin: 0 0 4px; }
+  h1 span { color: #1596d1; }
+  h2 { font-size: 15pt; margin: 26px 0 8px; padding-bottom: 4px; border-bottom: 2px solid #1596d1; page-break-after: avoid; }
+  h3 { font-size: 11.5pt; margin: 16px 0 4px; page-break-after: avoid; }
+  p { margin: 6px 0; }
+  .sub { color: #5a6470; margin-bottom: 18px; }
+  img { width: 100%; border: 1px solid #c9d0d8; border-radius: 4px; margin: 8px 0; page-break-inside: avoid; }
+  table { border-collapse: collapse; width: 100%; margin: 8px 0; page-break-inside: avoid; }
+  th, td { border: 1px solid #c9d0d8; padding: 4px 7px; text-align: left; vertical-align: top; }
+  th { background: #eef3f7; }
+  .note { background: #fff6e0; border-left: 4px solid #e6a100; padding: 6px 10px; margin: 10px 0; page-break-inside: avoid; }
+  .tip { background: #e9f6fd; border-left: 4px solid #1596d1; padding: 6px 10px; margin: 10px 0; page-break-inside: avoid; }
+  code { background: #eef1f4; padding: 0 3px; border-radius: 3px; font-size: 9.5pt; }
+  ul, ol { margin: 4px 0 4px 20px; padding: 0; }
+  .toc a { color: #1b1f24; text-decoration: none; }
+  .small { font-size: 9pt; color: #5a6470; }
+</style>
+</head>
+<body>
+
+<h1>ape<span>SC</span>ape</h1>
+<p class="sub">Sidechain multietapa · BlackPanda · Manual de usuario · versión 0.9.0 (beta)</p>
+
+<div class="note"><b>Versión beta.</b> El plugin está probado con baterías automáticas, en Reaper y con el validador de
+Steinberg, pero todavía no se ha afinado de oído con material real ni se ha probado en todos los DAW. Las limitaciones
+conocidas están al final de este manual.</div>
+
+<h2>Contenido</h2>
+<ol class="toc">
+  <li>Qué es apeSCape</li>
+  <li>Instalación</li>
+  <li>Primeros pasos</li>
+  <li>La ventana</li>
+  <li>Etapas y formas</li>
+  <li>El editor de envolventes</li>
+  <li>Disparo: Sync, MIDI y Audio</li>
+  <li>Alineación de fase</li>
+  <li>Interacción: Adaptive, Spectra y RingMod</li>
+  <li>True Multiband</li>
+  <li>Salida</li>
+  <li>Scope</li>
+  <li>Presets</li>
+  <li>Latencia</li>
+  <li>Limitaciones conocidas</li>
+  <li>Datos técnicos</li>
+</ol>
+
+<h2>1. Qué es apeSCape</h2>
+<p>apeSCape baja el volumen de una pista (normalmente el bajo) cada vez que suena el kick, para que los dos no se pisen.
+Lo hace con <b>cuatro etapas de ducking en serie</b>, cada una con su propia forma, división rítmica y cantidad, y añade
+lo que hace falta para que kick y bajo sumen bien: alineación de fase, corrección automática al cambiar de nota,
+ducking solo en las frecuencias que ocupa el kick y procesado por bandas.</p>
+<ul>
+  <li>Tres formas de disparo: al tempo del proyecto (<b>Sync</b>), por notas (<b>MIDI</b>) o siguiendo el kick real (<b>Audio</b>).</li>
+  <li>12 formas de fábrica y una personalizada por etapa, editable punto a punto.</li>
+  <li><b>True Multiband</b>: graves, medios y agudos con su propia etapa.</li>
+  <li><b>Alineación</b> de fase manual o automática, y tres modos de interacción: <b>Adaptive</b>, <b>Spectra</b> y <b>RingMod</b>.</li>
+  <li>Salida con Mono Maker, anchura, mezcla en paralelo y techo (limitador o clip).</li>
+  <li>53 presets de fábrica.</li>
+</ul>
+
+<h2>2. Instalación</h2>
+<p><b>Windows 10 o posterior, 64 bits.</b> Ejecuta <code>apeSCape-Setup-0.9.0.exe</code> y acepta el permiso de
+administrador. El instalador copia:</p>
+<table>
+  <tr><th>Qué</th><th>Dónde</th></tr>
+  <tr><td>VST3</td><td><code>C:\Program Files\Common Files\VST3\apeSCape.vst3</code></td></tr>
+  <tr><td>CLAP</td><td><code>C:\Program Files\Common Files\CLAP\apeSCape.clap</code></td></tr>
+  <tr><td>Este manual y el desinstalador</td><td><code>C:\Program Files\BlackPanda\apeSCape</code></td></tr>
+</table>
+<p>Como el instalador no está firmado, Windows puede mostrar el aviso «Windows protegió su PC»: pulsa «Más información»
+y «Ejecutar de todas formas».</p>
+<p>Para desinstalar, usa «Aplicaciones y características» de Windows o ejecuta el instalador con <code>/desinstalar</code>.
+Tus presets (en <code>Documentos\BlackPanda\apeSCape</code>) no se borran.</p>
+<p>Después de instalar, vuelve a escanear los plugins en tu DAW. Ableton Live usa el VST3; Reaper, FL Studio y Studio One
+pueden usar el VST3 o el CLAP. <b>En Reaper se recomienda el VST3</b> (ver «Limitaciones conocidas»).</p>
+<p class="small">macOS todavía no está disponible.</p>
+
+<h2>3. Primeros pasos</h2>
+<ol>
+  <li>Pon apeSCape en la pista que quieres bajar (el bajo, un pad, un grupo).</li>
+  <li>Dale a reproducir. En modo <b>Sync</b>, que es el de inicio, ya oirás el bombeo en cada negra: no hace falta conectar nada.</li>
+  <li>Elige una forma en el panel <b>Formas</b> y ajusta la cantidad con el deslizador <b>Mix</b> de la etapa.</li>
+  <li>Si quieres que siga al kick de verdad, envía el kick a la entrada de <b>sidechain</b> del plugin y pon el modo <b>Audio</b>.</li>
+</ol>
+<div class="tip"><b>Cómo se envía el sidechain.</b> En Ableton Live, el desplegable «Sidechain» está en la cabecera del
+dispositivo. En Reaper, envía la pista del kick a los canales 3/4 de la pista donde está apeSCape. En otros DAW, busca la
+entrada de sidechain o «entrada auxiliar» del plugin.</div>
+
+<img src="../capturas/1_inicio.png" alt="Ventana de apeSCape">
+
+<h2>4. La ventana</h2>
+<table>
+  <tr><th>Zona</th><th>Qué hay</th></tr>
+  <tr><td>Cabecera</td><td>Lista de presets, Guardar, menú de presets (···), A / B / A→B, latencia actual y medidores de kick y de salida. Un clic en un medidor pone a cero su máximo.</td></tr>
+  <tr><td>Panel grande</td><td><b>Envolvente</b>: la forma de la etapa elegida, con el kick y la salida del último ciclo de fondo. <b>Scope</b>: la salida y el kick a lo largo del tiempo.</td></tr>
+  <tr><td>Etapas</td><td>Las cuatro etapas y los controles de la elegida.</td></tr>
+  <tr><td>Formas</td><td>Las 12 formas de fábrica, la Personalizada y tu biblioteca de formas.</td></tr>
+  <tr><td>Disparo</td><td>Sync, MIDI o Audio, con sus controles.</td></tr>
+  <tr><td>Alineación</td><td>Delay, Fase, polaridad, Auto e indicador de coherencia.</td></tr>
+  <tr><td>Interacción</td><td>Adaptive, Spectra o RingMod.</td></tr>
+  <tr><td>True Multiband</td><td>Los dos cruces sobre el espectro de la salida.</td></tr>
+  <tr><td>Salida</td><td>Destino del ducking, mezcla, nivel, anchura, Mono Maker y techo.</td></tr>
+</table>
+<p>La ventana se puede <b>redimensionar</b> arrastrando una esquina; mantiene la proporción y no se deforma. El tamaño se
+guarda con el proyecto. Al dejar el ratón quieto sobre cualquier control aparece su explicación.</p>
+
+<h2>5. Etapas y formas</h2>
+<p>Hay cuatro etapas, numeradas del 1 al 4, que actúan una detrás de otra: sus reducciones se multiplican. Pulsa un botón
+de etapa para elegirla; pulsa el punto de su esquina para encenderla o apagarla.</p>
+<table>
+  <tr><th>Control</th><th>Qué hace</th></tr>
+  <tr><td>Mix</td><td>Cuánto baja la etapa: 0 % no hace nada, 100 % aplica la forma completa.</td></tr>
+  <tr><td>División</td><td>Cuánto dura un ciclo de la forma: de 2 compases (2/1) a una fusa (1/32), con puntillo (P) y tresillo (T).</td></tr>
+  <tr><td>Posición</td><td>En Sync, mueve el ducking dentro del ciclo (0,5 lo lleva al contratiempo). En MIDI y Audio, retrasa el comienzo.</td></tr>
+  <tr><td>Curva</td><td>Comprime o estira la forma en el tiempo: hacia un lado recupera antes, hacia el otro, más tarde.</td></tr>
+</table>
+<h3>Formas de fábrica</h3>
+<table>
+  <tr><th>Forma</th><th>Carácter</th></tr>
+  <tr><td>Clásica</td><td>Caída instantánea y vuelta en algo menos de medio ciclo. El bombeo de siempre.</td></tr>
+  <tr><td>Ceñida</td><td>Vuelve antes: deja sitio al kick y poco más.</td></tr>
+  <tr><td>Suelta</td><td>Vuelve más despacio: bombeo evidente.</td></tr>
+  <tr><td>Larga</td><td>Tarda casi todo el ciclo en volver.</td></tr>
+  <tr><td>Muro</td><td>Abajo un cuarto del ciclo y vuelta rápida.</td></tr>
+  <tr><td>Golpe</td><td>Solo cubre el transitorio del kick.</td></tr>
+  <tr><td>Suave</td><td>Baja y sube sin esquinas.</td></tr>
+  <tr><td>Doble</td><td>Dos caídas por ciclo.</td></tr>
+  <tr><td>Corte de cola</td><td>Suena la primera mitad y calla la segunda.</td></tr>
+  <tr><td>Fundido</td><td>Se va apagando a lo largo del ciclo.</td></tr>
+  <tr><td>Oleada</td><td>Empieza callado, crece y vuelve a caer.</td></tr>
+  <tr><td>Puerta</td><td>Abre y cierra en seco, como un gate rítmico.</td></tr>
+</table>
+
+<h2>6. El editor de envolventes</h2>
+<p>La forma <b>Personalizada</b> se dibuja punto a punto en el panel grande. Cada etapa guarda la suya.</p>
+<img src="../capturas/2_forma_personalizada.png" alt="Forma personalizada">
+<table>
+  <tr><th>Acción</th><th>Resultado</th></tr>
+  <tr><td>Clic en un hueco</td><td>Añade un punto.</td></tr>
+  <tr><td>Arrastrar un punto</td><td>Lo mueve. Los dos de los extremos solo suben y bajan.</td></tr>
+  <tr><td>Clic derecho en un punto</td><td>Lo borra.</td></tr>
+  <tr><td>Arrastrar el rombo de un tramo</td><td>Curva ese tramo. Clic derecho en el rombo lo deja recto.</td></tr>
+  <tr><td>Mayús mientras arrastras</td><td>Ignora la rejilla un momento.</td></tr>
+  <tr><td>Doble clic sobre una forma de fábrica, o «Editar»</td><td>La copia a Personalizada para modificarla.</td></tr>
+  <tr><td>Arrastrar a los lados una forma de fábrica</td><td>Cambia la Posición.</td></tr>
+</table>
+<p>Arriba a la derecha están <b>Rejilla</b>, <b>Deshacer</b>, <b>Rehacer</b> y <b>Restablecer</b> (deja una línea plana).
+Deshacer y Rehacer recuerdan hasta 64 pasos por etapa y solo afectan a las formas; para los mandos usa el deshacer del DAW.</p>
+<p>La línea de puntos muestra el efecto real de la forma con su Mix, Posición y Curva aplicados.</p>
+<p><b>Guardar forma</b> la añade a tu biblioteca; <b>Mis formas</b> la recupera en cualquier proyecto.</p>
+
+<h2>7. Disparo: Sync, MIDI y Audio</h2>
+<h3>Sync</h3>
+<p>El ducking sigue el tempo y la posición del proyecto. No necesita sidechain y <b>no añade latencia</b>. Con el transporte
+parado sigue corriendo a su aire, para poder ajustar sin reproducir.</p>
+<h3>MIDI</h3>
+<p>Cada nota que recibe el plugin dispara un ciclo. Envía una pista MIDI a apeSCape con una nota donde quieras el ducking.</p>
+<table>
+  <tr><th>Control</th><th>Qué hace</th></tr>
+  <tr><td>Velocity</td><td>Cuánto influye la fuerza de la nota en la profundidad.</td></tr>
+  <tr><td>Mantener nota</td><td>Mientras la nota esté pulsada, el ducking se queda en el punto más bajo de la forma.</td></tr>
+</table>
+<h3>Audio</h3>
+<p>Un detector de transitorios escucha el kick del sidechain y dispara un ciclo en cada golpe. Para llegar a tiempo mira
+el audio con unos milisegundos de adelanto, que se declaran al DAW como latencia.</p>
+<img src="../capturas/3_audio_spectra_multibanda.png" alt="Modo Audio con Spectra y multibanda">
+<table>
+  <tr><th>Control</th><th>Qué hace</th></tr>
+  <tr><td>Algoritmo</td><td><b>Clásico</b>: kicks limpios. <b>Complejo</b>: kicks con capas o mezclas enteras. <b>Denso</b>: redobles y kicks muy seguidos.</td></tr>
+  <tr><td>Escucha</td><td>Sidechain o la propia entrada principal.</td></tr>
+  <tr><td>Sensibilidad</td><td>Cuánto tiene que destacar un golpe sobre lo que ya sonaba.</td></tr>
+  <tr><td>Umbral</td><td>Nivel mínimo para que un golpe cuente.</td></tr>
+  <tr><td>Anticipación</td><td>Cuánto se adelanta el detector (0 a 8 ms; 5 de inicio). Es la latencia del modo. A 0 no hay latencia, pero el ducking llega justo después del golpe.</td></tr>
+  <tr><td>Desplazar</td><td>Adelanta o retrasa el ducking respecto al golpe (±4 ms).</td></tr>
+  <tr><td>Dinámica</td><td>Los golpes flojos bajan menos que los fuertes.</td></tr>
+  <tr><td>Paso alto / Paso bajo</td><td>La banda que escucha el detector (de inicio, 30 a 250 Hz).</td></tr>
+  <tr><td>Separación</td><td>Tiempo mínimo entre dos disparos.</td></tr>
+  <tr><td>Agrupar</td><td>En Complejo, los ataques dentro de esta ventana cuentan como un solo golpe.</td></tr>
+</table>
+
+<h2>8. Alineación de fase</h2>
+<p>Si el kick y el bajo suenan a la vez con fases opuestas, se cancelan y los graves pierden fuerza. Este panel los alinea.</p>
+<table>
+  <tr><th>Control</th><th>Qué hace</th></tr>
+  <tr><td>Delay</td><td>Retrasa el bajo de 0 a 20 ms.</td></tr>
+  <tr><td>Fase</td><td>Gira la fase del bajo de 0 a 360° sin retrasarlo.</td></tr>
+  <tr><td>Ø</td><td>Invierte la polaridad.</td></tr>
+  <tr><td>Auto</td><td>Escucha el siguiente kick y ajusta Delay y polaridad para que sumen lo más posible. Muestra la coherencia de antes y de después.</td></tr>
+  <tr><td>Indicador</td><td>Coherencia entre kick y bajo por debajo de 200 Hz: verde si suman, rojo si se cancelan, apagado si no hay nada que medir.</td></tr>
+</table>
+<p>Auto y el indicador necesitan el kick en el sidechain.</p>
+
+<h2>9. Interacción: Adaptive, Spectra y RingMod</h2>
+<p>Solo uno a la vez. Los tres necesitan el kick en el sidechain.</p>
+<h3>Adaptive</h3>
+<p>Cuando el bajo cambia de nota, su fase respecto al kick cambia. Adaptive mira un tramo por adelantado y, mientras el
+bajo está abajo, gira su fase para que al volver sume con el kick. <b>Anticipación</b> (20 a 200 ms; 100 de inicio) es el
+tramo que mira, y es latencia que se declara al DAW. Con valores cortos la corrección es menos fiable.</p>
+<h3>Spectra</h3>
+<p>En vez de bajar todo el bajo, baja solo las frecuencias que ocupa el kick en cada momento. No añade latencia.</p>
+<table>
+  <tr><th>Control</th><th>Qué hace</th></tr>
+  <tr><td>Cantidad</td><td>Cuánto se baja.</td></tr>
+  <tr><td>Corte máximo</td><td>Tope de reducción por banda, en dB.</td></tr>
+  <tr><td>Recuperación</td><td>Lo que tarda en volver cuando el kick se apaga.</td></tr>
+  <tr><td>Umbral</td><td>Nivel del kick por debajo del cual no actúa.</td></tr>
+  <tr><td>Foco hasta</td><td>Frecuencia máxima en la que actúa.</td></tr>
+  <tr><td>Suavizado</td><td>Reparte la reducción entre bandas vecinas.</td></tr>
+</table>
+<h3>RingMod</h3>
+<p>El kick modula directamente el bajo, muestra a muestra. <b>Amplitud</b> baja el bajo según el nivel instantáneo del
+kick; <b>Anillo</b> multiplica las dos señales y añade armónicos. Controles: Cantidad, Suave y Sensibilidad. No añade latencia.</p>
+
+<h2>10. True Multiband</h2>
+<p>Con <b>Activar</b> encendido, la señal se divide en tres bandas y cada una usa una etapa:</p>
+<table>
+  <tr><th>Etapa</th><th>Actúa sobre</th></tr>
+  <tr><td>1</td><td>Graves</td></tr>
+  <tr><td>2</td><td>Medios</td></tr>
+  <tr><td>3</td><td>Agudos</td></tr>
+  <tr><td>4</td><td>Todo, después de sumar las bandas</td></tr>
+</table>
+<p>Arrastra las dos líneas verticales para mover los cruces (doble clic las devuelve a su valor). Pulsa el nombre de una
+banda para escucharla sola. La <b>pendiente</b> va de 6 a 48 dB por octava. Las bandas vuelven a sumar la señal original
+cuando no hay ducking, y no añaden latencia.</p>
+
+<h2>11. Salida</h2>
+<table>
+  <tr><th>Control</th><th>Qué hace</th></tr>
+  <tr><td>Ducking sobre</td><td>Estéreo, solo el centro (Mid) o solo los lados (Side).</td></tr>
+  <tr><td>Mezcla</td><td>Mezcla la señal procesada con la original, alineadas en el tiempo.</td></tr>
+  <tr><td>Nivel</td><td>Ganancia de salida, de −24 a +12 dB.</td></tr>
+  <tr><td>Anchura</td><td>De mono (0 %) a el doble de ancho (200 %).</td></tr>
+  <tr><td>Mono Maker</td><td>Pone en mono todo lo que queda por debajo de la frecuencia elegida (20 a 300 Hz), con pendiente de 6, 12 o 24 dB por octava.</td></tr>
+  <tr><td>Ceiling</td><td><b>Limitador</b>, <b>Clip suave</b> o <b>Clip duro</b>, con su Techo. El limitador tiene Anticipación y Recuperación; los clips, Suavidad y sobremuestreo x4.</td></tr>
+</table>
+<div class="note">El limitador controla los picos de muestra, no los picos reales entre muestras. Si necesitas garantía de
+pico real, deja un margen de 1 dB o usa después un limitador de pico real.</div>
+
+<h2>12. Scope</h2>
+<img src="../capturas/4_scope.png" alt="Scope">
+<p>Muestra la salida (verde) y el kick (gris) del último tramo completo, con guías a 0, −6, −12 y −24 dBFS.</p>
+<ul>
+  <li><b>SUMA</b>: muestra el kick y la salida sumados, para ver si el conjunto se pasa de nivel.</li>
+  <li><b>Tramo</b>: de una corchea a dos compases.</li>
+  <li><b>− / +</b>: zoom vertical, de 0,25x a 32x.</li>
+</ul>
+
+<h2>13. Presets</h2>
+<p>La lista de la cabecera tiene tres partes: <b>INIT</b> (valores de inicio), <b>De fábrica</b> (53 presets, por
+categorías) y <b>Tus presets</b>.</p>
+<table>
+  <tr><th>Categoría</th><th>Para qué</th></tr>
+  <tr><td>Bombeo</td><td>Ducking al tempo, sin sidechain ni latencia.</td></tr>
+  <tr><td>Multietapa</td><td>Varias etapas combinadas: ritmos cruzados, capas, movimiento largo.</td></tr>
+  <tr><td>Kick real</td><td>Siguiendo el kick del sidechain, con Adaptive, Spectra o RingMod.</td></tr>
+  <tr><td>MIDI</td><td>Disparado por notas.</td></tr>
+  <tr><td>Multibanda</td><td>Graves, medios y agudos por separado.</td></tr>
+  <tr><td>Estéreo y salida</td><td>Mono Maker, centro y lados, paralelo, techo.</td></tr>
+  <tr><td>Creativos</td><td>Puertas rítmicas y formas dibujadas.</td></tr>
+</table>
+<p><b>Guardar</b> crea un preset tuyo. El menú <b>···</b> permite renombrar, eliminar, marcar como favorito (aparece primero,
+con una estrella), importar, exportar y abrir la carpeta. Tus presets viven en
+<code>Documentos\BlackPanda\apeSCape\Presets</code> y tus formas en <code>...\Formas</code>; sirven para todos los
+proyectos y formatos, y se pueden copiar a otro ordenador.</p>
+<h3>A / B</h3>
+<p><b>A</b> y <b>B</b> son dos memorias para comparar dos ajustes; <b>A→B</b> copia la actual en la otra. La comparación
+no iguala el volumen entre las dos.</p>
+
+<h2>14. Latencia</h2>
+<p>apeSCape declara su latencia al DAW, que la compensa. La cifra actual se ve en la cabecera.</p>
+<table>
+  <tr><th>Qué está activo</th><th>Latencia</th></tr>
+  <tr><td>Sync, MIDI, Spectra, RingMod, True Multiband, Mono Maker, alineación</td><td>0</td></tr>
+  <tr><td>Modo Audio</td><td>La Anticipación del detector: 5 ms de inicio (0 a 8)</td></tr>
+  <tr><td>Adaptive</td><td>+ su Anticipación: 100 ms de inicio (20 a 200)</td></tr>
+  <tr><td>Limitador</td><td>+ su Anticipación: 3 ms de inicio (0 a 5)</td></tr>
+  <tr><td>Clips con sobremuestreo x4</td><td>+ 32 muestras</td></tr>
+</table>
+<p>Para tocar en directo, usa los modos sin latencia. El bypass del DAW mantiene la misma latencia, así que activar y
+desactivar el plugin no mueve la pista en el tiempo.</p>
+
+<h2>15. Limitaciones conocidas</h2>
+<ul>
+  <li><b>Sin afinar de oído.</b> Ni los valores de inicio ni los presets se han ajustado todavía con material real.</li>
+  <li><b>DAW probados:</b> solo Reaper 7 en Windows. Ableton Live, FL Studio y Studio One están sin probar. Pro Tools no es compatible (necesita AAX).</li>
+  <li><b>CLAP en Reaper:</b> si cambias un ajuste que modifica la latencia mientras Reaper tiene el audio cerrado (por ejemplo, con la ventana en segundo plano) y renderizas justo después, el primer render puede empezar con el ducking fuera de sitio. El segundo sale bien. Con el VST3 no ocurre.</li>
+  <li><b>Detector:</b> un golpe que cae encima de la cola del anterior puede detectarse hasta unos 4,6 ms tarde.</li>
+  <li><b>Adaptive</b> con menos de 100 ms de anticipación puede corregir mal si kick y bajo no comparten frecuencias.</li>
+  <li><b>Clips:</b> con el sobremuestreo x4 queda aliasing residual de unos −45 dB (clip duro) y −65 dB (clip suave) a 48 kHz; la salida queda 0,6 dB por debajo del techo.</li>
+  <li>El multibanda no tiene modo de fase lineal, el limitador no es de pico real y la comparación A/B no compensa el volumen.</li>
+  <li>Sin versión para macOS todavía.</li>
+</ul>
+
+<h2>16. Datos técnicos</h2>
+<table>
+  <tr><th>Formatos</th><td>VST3 y CLAP, 64 bits</td></tr>
+  <tr><th>Sistema</th><td>Windows 10 o posterior</td></tr>
+  <tr><th>Canales</th><td>Mono o estéreo, con sidechain mono o estéreo opcional</td></tr>
+  <tr><th>Frecuencias</th><td>44,1 a 96 kHz (funciona de 8 a 192 kHz)</td></tr>
+  <tr><th>Parámetros automatizables</th><td>72</td></tr>
+  <tr><th>CPU (i9-11980HK, 48 kHz)</th><td>0,35 % de un núcleo con el ajuste de inicio; 2,7 % con todo activado; ventana abierta, de 2 a 4 %</td></tr>
+  <tr><th>Validación</th><td>Validador de Steinberg (VST3 SDK 3.8.1): 537 de 537 pruebas</td></tr>
+</table>
+<p class="small">apeSCape · BlackPanda. VST es una marca registrada de Steinberg Media Technologies GmbH.</p>
+
+</body>
+</html>

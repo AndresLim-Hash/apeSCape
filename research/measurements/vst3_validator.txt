@@ -15,7 +15,7 @@
 	name = apeSCape
 	category = Audio Module Class
 	subCategories = Fx|Dynamics
-	version = 0.1.0
+	version = 0.9.0
 	sdkVersion = VST 3.8.0
 	cid = ABCDEF019182FAEB42706E6441707363
 
@@ -23,7 +23,7 @@
 	name = apeSCape
 	category = Component Controller Class
 	subCategories = Fx|Dynamics
-	version = 0.1.0
+	version = 0.9.0
 	sdkVersion = VST 3.8.0
 	cid = ABCDEF011234ABCD42706E6441707363
 

@@ -2,7 +2,11 @@
 
 Procesador de sidechain multietapa: cuatro etapas de ducking en serie, multibanda y alineación de fase entre kick y bajo.
 
-**Estado: motor DSP completo, interfaz propia y compatibilidad comprobada en Reaper (Fase 10).** Cuatro etapas con 12 formas,
+**Versión 0.9.0 (beta): las doce fases están hechas en Windows; falta la escucha con material real y macOS.**
+Instalador en `dist\apeSCape-Setup-0.9.0.exe` (lo genera `build.bat`), manual en `docs/manual/Manual-apeSCape.pdf`,
+documentación técnica en `docs/10-documentacion-tecnica.md` y cierre en `docs/11-fase12-producto-final.md`.
+
+Motor DSP completo, interfaz propia y compatibilidad comprobada en Reaper. Cuatro etapas con 12 formas,
 disparo Sync, MIDI y Audio, True Multiband, alineación de fase, Adaptive, Spectra, RingMod, Mono Maker, anchura, mezcla y
 Ceiling, con 53 presets de fábrica (`docs/09-presets-fabrica.md`). VST3 y CLAP probados en Reaper y el VST3 pasa el validador
 de Steinberg (537 de 537); **sin probar todavía en Ableton ni en otros DAW**.

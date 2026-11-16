@@ -115,9 +115,9 @@
 [PASS] transporte: en modo Audio con tempo 0 el bajo vuelve tras cada golpe  pico final -4.1 dB
 [PASS] transporte: en modo Audio con tempo -120 el bajo vuelve tras cada golpe  pico final -4.1 dB
 [PASS] transporte: en modo Audio con tempo nan el bajo vuelve tras cada golpe  pico final -4.1 dB
-[PASS] silencio: el coste no se dispara (sin denormales)  171.5 us con señal, 147.2 us en silencio por bloque de 512
+[PASS] silencio: el coste no se dispara (sin denormales)  171.4 us con señal, 139.1 us en silencio por bloque de 512
 [PASS] silencio: con entrada a cero la salida queda en cero exacto  resto -240.0 dB
-[PASS] ventana: 12 aperturas y cierres con audio en marcha y parÃ¡metros al azar  pico 0.0 dB
+[PASS] ventana: 12 aperturas y cierres con audio en marcha y parÃ¡metros al azar  pico -2.2 dB
 [PASS] ventana: crear y destruir sin mostrar  
 [PASS] presets de fÃ¡brica: 53 presets con nombres distintos  
 [PASS] presets de fÃ¡brica: todos los valores existen y caben en su rango  0 errores

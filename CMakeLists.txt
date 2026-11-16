@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "")
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
 
-project(apeSCape VERSION 0.1.0 LANGUAGES C CXX)
+project(apeSCape VERSION 0.9.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -120,6 +120,27 @@ target_link_libraries(ApeBench
 clap_juce_extensions_plugin(TARGET apeSCape
     CLAP_ID "com.blackpanda.apescape"
     CLAP_FEATURES audio-effect compressor stereo mono)
+
+# --- Instalador propio de Windows: un .exe con el VST3, el CLAP y el manual dentro. Queda en dist/.
+if(WIN32)
+    set(APE_ARTEFACTS "${CMAKE_BINARY_DIR}/apeSCape_artefacts/${CMAKE_BUILD_TYPE}")
+    set(APE_PAYLOAD_VST3 "${APE_ARTEFACTS}/VST3/apeSCape.vst3/Contents/x86_64-win/apeSCape.vst3")
+    set(APE_PAYLOAD_MODULEINFO "${APE_ARTEFACTS}/VST3/apeSCape.vst3/Contents/Resources/moduleinfo.json")
+    set(APE_PAYLOAD_CLAP "${APE_ARTEFACTS}/CLAP/apeSCape.clap")
+    set(APE_PAYLOAD_MANUAL "${CMAKE_SOURCE_DIR}/docs/manual/Manual-apeSCape.pdf")
+    configure_file(tools/installer/payload.rc.in "${CMAKE_BINARY_DIR}/installer/payload.rc" @ONLY)
+
+    add_executable(ApeInstaller WIN32 tools/installer/Installer.cpp "${CMAKE_BINARY_DIR}/installer/payload.rc")
+    set_source_files_properties("${CMAKE_BINARY_DIR}/installer/payload.rc" PROPERTIES
+        OBJECT_DEPENDS "${APE_PAYLOAD_VST3};${APE_PAYLOAD_MODULEINFO};${APE_PAYLOAD_CLAP};${APE_PAYLOAD_MANUAL}")
+    target_include_directories(ApeInstaller PRIVATE tools/installer)
+    target_compile_definitions(ApeInstaller PRIVATE UNICODE _UNICODE NOMINMAX APE_VERSION_W=L"${PROJECT_VERSION}")
+    target_compile_options(ApeInstaller PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8 /W4>)
+    add_dependencies(ApeInstaller apeSCape_VST3 apeSCape_CLAP)
+    set_target_properties(ApeInstaller PROPERTIES
+        OUTPUT_NAME "apeSCape-Setup-${PROJECT_VERSION}"
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/dist")
+endif()
 
 # --- Pruebas del núcleo DSP (sin framework)
 enable_testing()

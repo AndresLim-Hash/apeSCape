@@ -1,0 +1,333 @@
+// Instalador propio de apeSCape para Windows. Un solo .exe con el VST3, el CLAP y el manual dentro.
+//
+//   apeSCape-Setup-x.y.z.exe                  instala (pide permiso de administrador)
+//   ... /silencioso                           sin ventanas
+//   ... /desinstalar                          quita todo menos los presets del usuario
+//   ... /carpeta "C:\ruta"                    instala bajo esa carpeta, sin permisos ni registro (para pruebas)
+//
+// Códigos de salida: 0 correcto, 1 cancelado, 2 error. Deja un registro en %TEMP%\apeSCape-instalacion.log.
+
+#include <windows.h>
+#include <shellapi.h>
+#include <shlobj.h>
+
+#include <filesystem>
+#include <fstream>
+#include <string>
+#include <vector>
+
+#include "resource.h"
+
+namespace fs = std::filesystem;
+
+namespace
+{
+const wchar_t* const appName = L"apeSCape";
+const wchar_t* const version = APE_VERSION_W;
+const wchar_t* const uninstallKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\BlackPanda apeSCape";
+const wchar_t* const uninstallerName = L"Desinstalar apeSCape.exe";
+
+std::ofstream logFile;
+
+void log (const std::wstring& line)
+{
+    if (! logFile.is_open())
+        return;
+    const int size = WideCharToMultiByte (CP_UTF8, 0, line.c_str(), (int) line.size(), nullptr, 0, nullptr, nullptr);
+    std::string utf8 ((size_t) size, '\0');
+    WideCharToMultiByte (CP_UTF8, 0, line.c_str(), (int) line.size(), utf8.data(), size, nullptr, nullptr);
+    logFile << utf8 << "\n";
+    logFile.flush();
+}
+
+std::wstring knownFolder (REFKNOWNFOLDERID id)
+{
+    PWSTR raw = nullptr;
+    std::wstring result;
+    if (SUCCEEDED (SHGetKnownFolderPath (id, 0, nullptr, &raw)))
+        result = raw;
+    CoTaskMemFree (raw);
+    return result;
+}
+
+std::wstring ownPath()
+{
+    wchar_t buffer[MAX_PATH * 4] = {};
+    GetModuleFileNameW (nullptr, buffer, (DWORD) std::size (buffer));
+    return buffer;
+}
+
+bool isElevated()
+{
+    HANDLE token = nullptr;
+    if (! OpenProcessToken (GetCurrentProcess(), TOKEN_QUERY, &token))
+        return false;
+    TOKEN_ELEVATION elevation {};
+    DWORD size = 0;
+    const bool ok = GetTokenInformation (token, TokenElevation, &elevation, sizeof (elevation), &size) != 0;
+    CloseHandle (token);
+    return ok && elevation.TokenIsElevated != 0;
+}
+
+/** Se vuelve a lanzar a sí mismo como administrador con los mismos argumentos y espera a que termine. */
+int relaunchElevated (const std::wstring& arguments)
+{
+    const auto path = ownPath();
+    SHELLEXECUTEINFOW info {};
+    info.cbSize = sizeof (info);
+    info.fMask = SEE_MASK_NOCLOSEPROCESS;
+    info.lpVerb = L"runas";
+    info.lpFile = path.c_str();
+    info.lpParameters = arguments.c_str();
+    info.nShow = SW_SHOWNORMAL;
+    if (! ShellExecuteExW (&info) || info.hProcess == nullptr)
+        return 1;                                   // el usuario ha dicho que no al permiso
+    WaitForSingleObject (info.hProcess, INFINITE);
+    DWORD code = 2;
+    GetExitCodeProcess (info.hProcess, &code);
+    CloseHandle (info.hProcess);
+    return (int) code;
+}
+
+struct Targets
+{
+    fs::path vst3Bundle, clapFile, appFolder;
+    bool system = true;        // false: carpeta de pruebas, sin registro
+};
+
+Targets targetsFor (const std::wstring& testFolder)
+{
+    Targets t;
+    if (! testFolder.empty())
+    {
+        const fs::path base (testFolder);
+        t.vst3Bundle = base / L"VST3" / L"apeSCape.vst3";
+        t.clapFile = base / L"CLAP" / L"apeSCape.clap";
+        t.appFolder = base / L"BlackPanda" / L"apeSCape";
+        t.system = false;
+        return t;
+    }
+    const fs::path common (knownFolder (FOLDERID_ProgramFilesCommon)), programs (knownFolder (FOLDERID_ProgramFiles));
+    t.vst3Bundle = common / L"VST3" / L"apeSCape.vst3";
+    t.clapFile = common / L"CLAP" / L"apeSCape.clap";
+    t.appFolder = programs / L"BlackPanda" / L"apeSCape";
+    return t;
+}
+
+/** Escribe un recurso del instalador en un archivo. Devuelve los bytes escritos, o -1 si falla. */
+long long writeResource (int id, const fs::path& target)
+{
+    const HRSRC found = FindResourceW (nullptr, MAKEINTRESOURCEW (id), RT_RCDATA);
+    if (found == nullptr)
+        return -1;
+    const HGLOBAL loaded = LoadResource (nullptr, found);
+    const auto* data = static_cast<const char*> (LockResource (loaded));
+    const DWORD size = SizeofResource (nullptr, found);
+    if (data == nullptr || size == 0)
+        return -1;
+
+    std::error_code error;
+    fs::create_directories (target.parent_path(), error);
+    // Primero a un archivo temporal: si el DAW tiene abierto el plugin, el original queda intacto.
+    const fs::path temporary = target.wstring() + L".nuevo";
+    {
+        std::ofstream out (temporary, std::ios::binary | std::ios::trunc);
+        if (! out)
+            return -1;
+        out.write (data, (std::streamsize) size);
+        if (! out)
+            return -1;
+    }
+    if (! MoveFileExW (temporary.c_str(), target.c_str(), MOVEFILE_REPLACE_EXISTING))
+    {
+        fs::remove (temporary, error);
+        return -1;
+    }
+    return (long long) size;
+}
+
+void setRegistryString (HKEY key, const wchar_t* name, const std::wstring& value)
+{
+    RegSetValueExW (key, name, 0, REG_SZ, reinterpret_cast<const BYTE*> (value.c_str()), (DWORD) ((value.size() + 1) * sizeof (wchar_t)));
+}
+
+void setRegistryNumber (HKEY key, const wchar_t* name, DWORD value)
+{
+    RegSetValueExW (key, name, 0, REG_DWORD, reinterpret_cast<const BYTE*> (&value), sizeof (value));
+}
+
+std::wstring install (const Targets& t)
+{
+    struct Item { int id; fs::path target; const wchar_t* what; };
+    const std::vector<Item> items = {
+        { IDR_VST3_BINARY, t.vst3Bundle / L"Contents" / L"x86_64-win" / L"apeSCape.vst3", L"VST3" },
+        { IDR_VST3_MODULEINFO, t.vst3Bundle / L"Contents" / L"Resources" / L"moduleinfo.json", L"VST3 (descripción)" },
+        { IDR_CLAP_BINARY, t.clapFile, L"CLAP" },
+        { IDR_MANUAL, t.appFolder / L"Manual-apeSCape.pdf", L"manual" },
+    };
+
+    long long total = 0;
+    for (const auto& item : items)
+    {
+        const long long written = writeResource (item.id, item.target);
+        log (std::wstring (written >= 0 ? L"OK    " : L"FALLO ") + item.target.wstring() + L"  (" + std::to_wstring (written) + L" bytes)");
+        if (written < 0)
+            return std::wstring (L"No se ha podido escribir el ") + item.what + L":\n" + item.target.wstring()
+                 + L"\n\nSi tu DAW está abierto, ciérralo y vuelve a intentarlo.";
+        total += written;
+    }
+
+    // El desinstalador es una copia de este mismo programa.
+    const fs::path uninstaller = t.appFolder / uninstallerName;
+    std::error_code error;
+    if (fs::path (ownPath()) != uninstaller)
+        CopyFileW (ownPath().c_str(), uninstaller.c_str(), FALSE);
+    log (L"OK    " + uninstaller.wstring());
+
+    if (t.system)
+    {
+        HKEY key = nullptr;
+        if (RegCreateKeyExW (HKEY_LOCAL_MACHINE, uninstallKey, 0, nullptr, 0, KEY_WRITE | KEY_WOW64_64KEY, nullptr, &key, nullptr) == ERROR_SUCCESS)
+        {
+            setRegistryString (key, L"DisplayName", std::wstring (appName) + L" " + version);
+            setRegistryString (key, L"DisplayVersion", version);
+            setRegistryString (key, L"Publisher", L"BlackPanda");
+            setRegistryString (key, L"InstallLocation", t.appFolder.wstring());
+            setRegistryString (key, L"UninstallString", L"\"" + uninstaller.wstring() + L"\" /desinstalar");
+            setRegistryString (key, L"QuietUninstallString", L"\"" + uninstaller.wstring() + L"\" /desinstalar /silencioso");
+            setRegistryNumber (key, L"NoModify", 1);
+            setRegistryNumber (key, L"NoRepair", 1);
+            setRegistryNumber (key, L"EstimatedSize", (DWORD) (total / 1024));
+            RegCloseKey (key);
+            log (L"OK    registro de desinstalación");
+        }
+        else
+            log (L"AVISO no se ha podido escribir el registro de desinstalación");
+    }
+    return {};
+}
+
+std::wstring uninstall (const Targets& t)
+{
+    std::error_code error;
+    std::wstring problems;
+    const auto removeItem = [&] (const fs::path& path)
+    {
+        error.clear();
+        fs::remove_all (path, error);
+        const bool gone = ! fs::exists (path);
+        log (std::wstring (gone ? L"QUITADO " : L"FALLO   ") + path.wstring());
+        if (! gone)
+            problems += path.wstring() + L"\n";
+    };
+    removeItem (t.vst3Bundle);
+    removeItem (t.clapFile);
+    removeItem (t.appFolder / L"Manual-apeSCape.pdf");
+
+    if (t.system)
+    {
+        RegDeleteKeyExW (HKEY_LOCAL_MACHINE, uninstallKey, KEY_WOW64_64KEY, 0);
+        log (L"QUITADO registro de desinstalación");
+    }
+
+    // El desinstalador no puede borrarse mientras se ejecuta: si es este mismo programa, Windows lo quita al reiniciar.
+    const fs::path uninstaller = t.appFolder / uninstallerName;
+    if (fs::exists (uninstaller))
+    {
+        if (fs::equivalent (uninstaller, fs::path (ownPath()), error))
+        {
+            // Un proceso aparte espera un par de segundos a que este termine y borra el archivo y las carpetas vacías.
+            std::wstring command = L"cmd.exe /c ping -n 3 127.0.0.1 >nul & del /f /q \"" + uninstaller.wstring() + L"\" & rmdir \""
+                                 + t.appFolder.wstring() + L"\" & rmdir \"" + t.appFolder.parent_path().wstring() + L"\"";
+            STARTUPINFOW startup {};
+            startup.cb = sizeof (startup);
+            PROCESS_INFORMATION process {};
+            if (CreateProcessW (nullptr, command.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW | DETACHED_PROCESS, nullptr, nullptr, &startup, &process))
+            {
+                CloseHandle (process.hThread);
+                CloseHandle (process.hProcess);
+                log (L"QUITADO (en unos segundos) " + uninstaller.wstring());
+            }
+            else
+            {
+                MoveFileExW (uninstaller.c_str(), nullptr, MOVEFILE_DELAY_UNTIL_REBOOT);
+                log (L"PENDIENTE (al reiniciar) " + uninstaller.wstring());
+            }
+        }
+        else
+        {
+            fs::remove (uninstaller, error);
+            fs::remove (t.appFolder, error);                    // solo si ha quedado vacía
+            fs::remove (t.appFolder.parent_path(), error);
+            log (L"QUITADO " + uninstaller.wstring());
+        }
+    }
+
+    if (! problems.empty())
+        return L"No se ha podido quitar:\n" + problems + L"\nSi tu DAW está abierto, ciérralo y vuelve a intentarlo.";
+    return {};
+}
+}
+
+int WINAPI wWinMain (HINSTANCE, HINSTANCE, PWSTR commandLine, int)
+{
+    int count = 0;
+    LPWSTR* arguments = CommandLineToArgvW (GetCommandLineW(), &count);
+    bool silent = false, remove = false;
+    std::wstring testFolder;
+    for (int i = 1; i < count; ++i)
+    {
+        const std::wstring argument = arguments[i];
+        if (argument == L"/silencioso")
+            silent = true;
+        else if (argument == L"/desinstalar")
+            remove = true;
+        else if (argument == L"/carpeta" && i + 1 < count)
+            testFolder = arguments[++i];
+    }
+    LocalFree (arguments);
+
+    const auto targets = targetsFor (testFolder);
+    const std::wstring title = std::wstring (appName) + L" " + version;
+
+    // La pregunta se hace antes de pedir el permiso; la copia con permisos hace el trabajo y solo habla si algo falla.
+    if (targets.system && ! isElevated())
+    {
+        if (! silent)
+        {
+            const std::wstring question = remove
+                ? title + L"\n\nSe va a desinstalar apeSCape de este equipo.\nTus presets (Documentos\\BlackPanda\\apeSCape) no se tocan.\n\n¿Continuar?"
+                : title + L" · BlackPanda\n\nSe va a instalar:\n\n  VST3:  " + targets.vst3Bundle.wstring() + L"\n  CLAP:  " + targets.clapFile.wstring()
+                        + L"\n  Manual:  " + targets.appFolder.wstring() + L"\n\nCierra tu DAW antes de continuar.\n\n¿Instalar?";
+            if (MessageBoxW (nullptr, question.c_str(), title.c_str(), MB_YESNO | MB_ICONQUESTION) != IDYES)
+                return 1;
+        }
+        const int code = relaunchElevated (std::wstring (commandLine != nullptr ? commandLine : L"") + L" /elevado");
+        if (! silent)
+        {
+            if (code == 0)
+                MessageBoxW (nullptr, remove ? L"apeSCape se ha desinstalado."
+                                             : L"apeSCape se ha instalado.\n\nVuelve a escanear los plugins en tu DAW.\nEl manual está en la carpeta de BlackPanda, dentro de Archivos de programa.",
+                             title.c_str(), MB_OK | MB_ICONINFORMATION);
+            else if (code == 1)
+                MessageBoxW (nullptr, L"No se ha hecho ningún cambio: hace falta el permiso de administrador.", title.c_str(), MB_OK | MB_ICONWARNING);
+            // Con código 2 el mensaje de error ya lo ha mostrado la copia elevada.
+        }
+        return code;
+    }
+
+    wchar_t temp[MAX_PATH] = {};
+    GetTempPathW (MAX_PATH, temp);
+    logFile.open (fs::path (temp) / L"apeSCape-instalacion.log", std::ios::trunc);
+    log (title + (remove ? L" · desinstalar" : L" · instalar") + (targets.system ? L"" : L" · carpeta de pruebas"));
+
+    const std::wstring error = remove ? uninstall (targets) : install (targets);
+    log (error.empty() ? L"RESULTADO correcto" : L"RESULTADO error: " + error);
+    if (! error.empty())
+    {
+        if (! silent)
+            MessageBoxW (nullptr, error.c_str(), title.c_str(), MB_OK | MB_ICONERROR);
+        return 2;
+    }
+    return 0;
+}
