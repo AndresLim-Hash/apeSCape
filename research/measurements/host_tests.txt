@@ -1,0 +1,124 @@
+﻿[PASS] buses: principal 1 canal(es), sidechain 0  pico -3.8 dB
+[PASS] buses: principal 1 canal(es), sidechain 1  pico -3.8 dB
+[PASS] buses: principal 1 canal(es), sidechain 2  pico -3.8 dB
+[PASS] buses: principal 2 canal(es), sidechain 0  pico -4.0 dB
+[PASS] buses: principal 2 canal(es), sidechain 1  pico -4.0 dB
+[PASS] buses: principal 2 canal(es), sidechain 2  pico -4.0 dB
+[PASS] buses: rechaza entrada estÃ©reo con salida mono  
+[PASS] buses: rechaza 5.1  
+[PASS] frecuencia 8000 Hz con bloques de 1 a 8192  pico -3.0 dB
+[PASS] frecuencia 22050 Hz con bloques de 1 a 8192  pico -3.0 dB
+[PASS] frecuencia 44100 Hz con bloques de 1 a 8192  pico -3.0 dB
+[PASS] frecuencia 48000 Hz con bloques de 1 a 8192  pico -3.0 dB
+[PASS] frecuencia 88200 Hz con bloques de 1 a 8192  pico -3.1 dB
+[PASS] frecuencia 96000 Hz con bloques de 1 a 8192  pico -3.1 dB
+[PASS] frecuencia 192000 Hz con bloques de 1 a 8192  pico -3.1 dB
+[PASS] bloque de 0 muestras  
+[PASS] preparar dos veces, liberar dos veces y volver a preparar  
+[PASS] mismo sonido con bloques de 64, 480 y al azar: Sync, interacción 0  diferencia mÃ¡xima -240.0 dB
+[PASS] mismo sonido con bloques de 64, 480 y al azar: Sync, interacción 1  diferencia mÃ¡xima -240.0 dB
+[PASS] mismo sonido con bloques de 64, 480 y al azar: Sync, interacción 2  diferencia mÃ¡xima -240.0 dB
+[PASS] mismo sonido con bloques de 64, 480 y al azar: Sync, interacción 3  diferencia mÃ¡xima -240.0 dB
+[PASS] mismo sonido con bloques de 64, 480 y al azar: Audio, interacción 0  diferencia mÃ¡xima -240.0 dB
+[PASS] mismo sonido con bloques de 64, 480 y al azar: Audio, interacción 1  diferencia mÃ¡xima -240.0 dB
+[PASS] mismo sonido con bloques de 64, 480 y al azar: Audio, interacción 2  diferencia mÃ¡xima -240.0 dB
+[PASS] mismo sonido con bloques de 64, 480 y al azar: Audio, interacción 3  diferencia mÃ¡xima -240.0 dB
+[PASS] latencia recién preparado a 44100: Sync (sin latencia)  declarada 0, medida 0
+[PASS] bypass recién preparado a 44100: Sync (sin latencia)  declarada 0, medida 0
+[PASS] latencia recién preparado a 44100: Audio, anticipación 5 ms  declarada 221, medida 221
+[PASS] bypass recién preparado a 44100: Audio, anticipación 5 ms  declarada 221, medida 221
+[PASS] latencia recién preparado a 44100: Audio + Adaptive 100 ms  declarada 4631, medida 4631
+[PASS] bypass recién preparado a 44100: Audio + Adaptive 100 ms  declarada 4631, medida 4631
+[PASS] latencia recién preparado a 44100: Limitador 3 ms  declarada 132, medida 132
+[PASS] bypass recién preparado a 44100: Limitador 3 ms  declarada 132, medida 132
+[PASS] latencia recién preparado a 44100: Clip con oversampling  declarada 32, medida 32
+[PASS] bypass recién preparado a 44100: Clip con oversampling  declarada 32, medida 32
+[PASS] latencia recién preparado a 44100: Audio + Adaptive + limitador  declarada 4763, medida 4763
+[PASS] bypass recién preparado a 44100: Audio + Adaptive + limitador  declarada 4763, medida 4763
+[PASS] latencia recién preparado a 96000: Sync (sin latencia)  declarada 0, medida 0
+[PASS] bypass recién preparado a 96000: Sync (sin latencia)  declarada 0, medida 0
+[PASS] latencia recién preparado a 96000: Audio, anticipación 5 ms  declarada 480, medida 480
+[PASS] bypass recién preparado a 96000: Audio, anticipación 5 ms  declarada 480, medida 480
+[PASS] latencia recién preparado a 96000: Audio + Adaptive 100 ms  declarada 10080, medida 10080
+[PASS] bypass recién preparado a 96000: Audio + Adaptive 100 ms  declarada 10080, medida 10080
+[PASS] latencia recién preparado a 96000: Limitador 3 ms  declarada 288, medida 288
+[PASS] bypass recién preparado a 96000: Limitador 3 ms  declarada 288, medida 288
+[PASS] latencia recién preparado a 96000: Clip con oversampling  declarada 32, medida 32
+[PASS] bypass recién preparado a 96000: Clip con oversampling  declarada 32, medida 32
+[PASS] latencia recién preparado a 96000: Audio + Adaptive + limitador  declarada 10368, medida 10368
+[PASS] bypass recién preparado a 96000: Audio + Adaptive + limitador  declarada 10368, medida 10368
+[PASS] latencia en marcha a 44100: Sync (sin latencia)  declarada 0, medida 0
+[PASS] bypass en marcha a 44100: Sync (sin latencia)  declarada 0, medida 0
+[PASS] latencia en marcha a 44100: Audio, anticipación 5 ms  declarada 221, medida 221
+[PASS] bypass en marcha a 44100: Audio, anticipación 5 ms  declarada 221, medida 221
+[PASS] latencia en marcha a 44100: Audio + Adaptive 100 ms  declarada 4631, medida 4631
+[PASS] bypass en marcha a 44100: Audio + Adaptive 100 ms  declarada 4631, medida 4631
+[PASS] latencia en marcha a 44100: Limitador 3 ms  declarada 132, medida 132
+[PASS] bypass en marcha a 44100: Limitador 3 ms  declarada 132, medida 132
+[PASS] latencia en marcha a 44100: Clip con oversampling  declarada 32, medida 32
+[PASS] bypass en marcha a 44100: Clip con oversampling  declarada 32, medida 32
+[PASS] latencia en marcha a 44100: Audio + Adaptive + limitador  declarada 4763, medida 4763
+[PASS] bypass en marcha a 44100: Audio + Adaptive + limitador  declarada 4763, medida 4763
+[PASS] latencia en marcha a 96000: Sync (sin latencia)  declarada 0, medida 0
+[PASS] bypass en marcha a 96000: Sync (sin latencia)  declarada 0, medida 0
+[PASS] latencia en marcha a 96000: Audio, anticipación 5 ms  declarada 480, medida 480
+[PASS] bypass en marcha a 96000: Audio, anticipación 5 ms  declarada 480, medida 480
+[PASS] latencia en marcha a 96000: Audio + Adaptive 100 ms  declarada 10080, medida 10080
+[PASS] bypass en marcha a 96000: Audio + Adaptive 100 ms  declarada 10080, medida 10080
+[PASS] latencia en marcha a 96000: Limitador 3 ms  declarada 288, medida 288
+[PASS] bypass en marcha a 96000: Limitador 3 ms  declarada 288, medida 288
+[PASS] latencia en marcha a 96000: Clip con oversampling  declarada 32, medida 32
+[PASS] bypass en marcha a 96000: Clip con oversampling  declarada 32, medida 32
+[PASS] latencia en marcha a 96000: Audio + Adaptive + limitador  declarada 10368, medida 10368
+[PASS] bypass en marcha a 96000: Audio + Adaptive + limitador  declarada 10368, medida 10368
+[PASS] estado: guardar y cargar en otra instancia conserva los 72 parÃ¡metros (10 estados al azar)  
+[PASS] estado: la instancia cargada suena idÃ©ntica, muestra a muestra  
+[PASS] estado: datos corruptos, vacÃ­os o truncados no rompen nada  
+[PASS] estado: Auto nunca se carga pulsado  
+[PASS] 1500 bloques con los 72 parÃ¡metros al azar a 44100 Hz  pico 6.8 dB
+[PASS] sin reservas de memoria (new) en el hilo de audio a 44100 Hz  0 reservas
+[PASS] 1500 bloques con los 72 parÃ¡metros al azar a 96000 Hz  pico 4.3 dB
+[PASS] sin reservas de memoria (new) en el hilo de audio a 96000 Hz  0 reservas
+[PASS] transporte: sin información de transporte, modo 0  pico -4.1 dB
+[PASS] transporte: sin información de transporte, modo 1  pico -4.1 dB
+[PASS] transporte: sin información de transporte, modo 2  pico -4.1 dB
+[PASS] transporte: parado, modo 0  pico -4.1 dB
+[PASS] transporte: parado, modo 1  pico -4.1 dB
+[PASS] transporte: parado, modo 2  pico -4.1 dB
+[PASS] transporte: arranca y para cada 10 bloques, modo 0  pico -4.1 dB
+[PASS] transporte: arranca y para cada 10 bloques, modo 1  pico -4.1 dB
+[PASS] transporte: arranca y para cada 10 bloques, modo 2  pico -4.1 dB
+[PASS] transporte: tempo 0, modo 0  pico -7.6 dB
+[PASS] transporte: tempo 0, modo 1  pico -4.1 dB
+[PASS] transporte: tempo 0, modo 2  pico -4.1 dB
+[PASS] transporte: tempo negativo, modo 0  pico -4.1 dB
+[PASS] transporte: tempo negativo, modo 1  pico -4.1 dB
+[PASS] transporte: tempo negativo, modo 2  pico -4.1 dB
+[PASS] transporte: tempo 999, modo 0  pico -4.1 dB
+[PASS] transporte: tempo 999, modo 1  pico -4.1 dB
+[PASS] transporte: tempo 999, modo 2  pico -4.1 dB
+[PASS] transporte: tempo que cambia en cada bloque, modo 0  pico -4.1 dB
+[PASS] transporte: tempo que cambia en cada bloque, modo 1  pico -4.1 dB
+[PASS] transporte: tempo que cambia en cada bloque, modo 2  pico -4.1 dB
+[PASS] transporte: bucle de un compás, modo 0  pico -12.5 dB
+[PASS] transporte: bucle de un compás, modo 1  pico -4.1 dB
+[PASS] transporte: bucle de un compás, modo 2  pico -8.5 dB
+[PASS] transporte: posición negativa (precuenta), modo 0  pico -4.1 dB
+[PASS] transporte: posición negativa (precuenta), modo 1  pico -4.1 dB
+[PASS] transporte: posición negativa (precuenta), modo 2  pico -4.1 dB
+[PASS] transporte: posición muy lejana (compás 250000), modo 0  pico -4.1 dB
+[PASS] transporte: posición muy lejana (compás 250000), modo 1  pico -4.1 dB
+[PASS] transporte: posición muy lejana (compás 250000), modo 2  pico -4.1 dB
+[PASS] transporte: retrocede en cada bloque, modo 0  pico -16.7 dB
+[PASS] transporte: retrocede en cada bloque, modo 1  pico -4.1 dB
+[PASS] transporte: retrocede en cada bloque, modo 2  pico -4.1 dB
+[PASS] transporte: en modo Audio con tempo 0 el bajo vuelve tras cada golpe  pico final -4.1 dB
+[PASS] transporte: en modo Audio con tempo -120 el bajo vuelve tras cada golpe  pico final -4.1 dB
+[PASS] transporte: en modo Audio con tempo nan el bajo vuelve tras cada golpe  pico final -4.1 dB
+[PASS] silencio: el coste no se dispara (sin denormales)  172.2 us con señal, 144.7 us en silencio por bloque de 512
+[PASS] silencio: con entrada a cero la salida queda en cero exacto  resto -240.0 dB
+[PASS] ventana: 12 aperturas y cierres con audio en marcha y parÃ¡metros al azar  pico -2.2 dB
+[PASS] ventana: crear y destruir sin mostrar  
+[PASS] 16 instancias en 16 hilos: cada una con su sonido, y dos iguales dan lo mismo  
+
+TODO CORRECTO (0 fallos)

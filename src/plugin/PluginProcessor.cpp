@@ -192,13 +192,46 @@ ApeScapeProcessor::ApeScapeProcessor()
     for (int i = 0; i < numExtra; ++i)
         extra[(size_t) i] = raw (extraIds[i]);
 
+    trace.enabled = juce::SystemStats::getEnvironmentVariable ("APESCAPE_TRACE", {}).isNotEmpty();
     startTimerHz (15);
+}
+
+void ApeScapeProcessor::Trace::write (const juce::String& line) const
+{
+    if (! enabled)
+        return;
+    const auto file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("apescape_trace.txt");
+    file.appendText (juce::String (juce::Time::getMillisecondCounter()) + " " + juce::String::toHexString ((juce::int64) (juce::pointer_sized_int) this)
+                         + " hilo " + juce::String::toHexString ((juce::int64) (juce::pointer_sized_int) juce::Thread::getCurrentThreadId()) + " " + line + "\n");
+}
+
+void ApeScapeProcessor::traceSummary (const char* when)
+{
+    if (! trace.enabled)
+        return;
+    trace.write (juce::String (when) + ": bloques " + juce::String (trace.blocks) + ", muestras " + juce::String (trace.samples)
+                     + ", pico entrada " + juce::String (trace.peakIn, 4) + ", kick " + juce::String (trace.peakKick, 4)
+                     + ", salida " + juce::String (trace.peakOut, 4) + ", no finitas " + juce::String (engine.nonFiniteCount())
+                     + ", solapes " + juce::String (trace.overlaps.load()));
+    trace.blocks = trace.samples = 0;
+    trace.peakIn = trace.peakOut = trace.peakKick = 0.0f;
 }
 
 // Ajuste automático: al pulsar Auto se pide una captura; cuando el audio la entrega, se analiza aquí (fuera del hilo
 // de audio) y el resultado se escribe en Delay y en la polaridad como lo haría el usuario.
+void ApeScapeProcessor::declareLatency()
+{
+    if (getSampleRate() <= 0.0)
+        return;
+    const int latency = engine.latencySamples (readParams());
+    if (latency != getLatencySamples())
+        setLatencySamples (latency);
+}
+
 void ApeScapeProcessor::timerCallback()
 {
+    declareLatency();           // el aviso al DAW sale siempre del hilo de mensajes, nunca del de audio
+
     auto& capture = engine.alignCapture();
     const bool pressed = extra[alignAuto]->load() > 0.5f;
 
@@ -318,9 +351,19 @@ ape::EngineParams ApeScapeProcessor::readParams() const noexcept
 
 void ApeScapeProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
+    traceSummary ("prepare (lo anterior)");
+    trace.preparing = true;
+    if (trace.processing.load())
+        ++trace.overlaps;
+    trace.write ("prepare " + juce::String (sampleRate, 0) + " Hz, bloque " + juce::String (samplesPerBlock)
+                     + (trace.processing.load() ? "  *** CON EL AUDIO PROCESANDO ***" : ""));
+    const struct Done { Trace& t; ~Done() { t.preparing = false; } } done { trace };
     engine.prepare (sampleRate, samplesPerBlock);
     kickHistory.assign ((size_t) (0.25 * sampleRate) + (size_t) samplesPerBlock + 16, 0.0f);     // cubre la latencia máxima más un bloque
     kickWrite = 0;
+    for (auto& history : bypassHistory)
+        history.assign ((size_t) (0.25 * sampleRate) + 16, 0.0f);
+    bypassWrite = 0;
     for (int s = 0; s < ape::numStages; ++s)
         engine.setCustomShape (s, customShapes[(size_t) s]);
     reportedLatency = engine.latencySamples (readParams());
@@ -331,6 +374,59 @@ void ApeScapeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
 {
     juce::ScopedNoDenormals noDenormals;
     const auto params = readParams();
+
+    if (trace.enabled)
+    {
+        if (trace.processing.exchange (true))
+        {
+            ++trace.overlaps;
+            trace.write ("*** DOS HILOS EN processBlock A LA VEZ ***");
+        }
+        const auto thread = (juce::int64) (juce::pointer_sized_int) juce::Thread::getCurrentThreadId();
+        double bpmNow = -1.0;
+        bool playingNow = false;
+        if (auto* head = getPlayHead())
+            if (const auto position = head->getPosition())
+            {
+                bpmNow = position->getBpm().orFallback (-2.0);
+                playingNow = position->getIsPlaying();
+            }
+        if (thread != trace.lastThread || bpmNow != trace.lastBpm || playingNow != trace.lastPlaying || buffer.getNumSamples() != trace.lastSize)
+        {
+            if (trace.changes++ < 400)
+                trace.write ("cambio: hilo, bpm " + juce::String (bpmNow, 3) + ", sonando " + juce::String ((int) playingNow)
+                                 + ", bloque de " + juce::String (buffer.getNumSamples()) + ", en el bloque " + juce::String (trace.blocks));
+            trace.lastThread = thread;
+            trace.lastBpm = bpmNow;
+            trace.lastPlaying = playingNow;
+            trace.lastSize = buffer.getNumSamples();
+        }
+        if (trace.preparing.load())
+        {
+            ++trace.overlaps;
+            trace.write ("*** processBlock DURANTE prepare ***");
+        }
+        if (trace.blocks < 2)
+            trace.write ("bloque " + juce::String (trace.blocks) + ": " + juce::String (buffer.getNumSamples()) + " muestras, " + juce::String (buffer.getNumChannels())
+                             + " canales, modo " + juce::String ((int) params.mode) + ", interaccion " + juce::String ((int) params.interaction)
+                             + ", latencia declarada " + juce::String (getLatencySamples()) + ", del motor " + juce::String (engine.latencySamples (params))
+                             + ", frecuencia " + juce::String (getSampleRate(), 0));
+        ++trace.blocks;
+        trace.samples += buffer.getNumSamples();
+        const auto mainIn = getBusBuffer (buffer, true, 0);
+        trace.peakIn = std::max (trace.peakIn, mainIn.getMagnitude (0, buffer.getNumSamples()));
+        if (getBusCount (true) > 1 && getBus (true, 1)->isEnabled())
+            trace.peakKick = std::max (trace.peakKick, getBusBuffer (buffer, true, 1).getMagnitude (0, buffer.getNumSamples()));
+    }
+    const struct Done { Trace& t; juce::AudioBuffer<float>& b; ApeScapeProcessor& p; ~Done()
+    {
+        if (! t.enabled)
+            return;
+        t.peakOut = std::max (t.peakOut, p.getBusBuffer (b, false, 0).getMagnitude (0, b.getNumSamples()));
+        if (t.preparing.load())
+            ++t.overlaps;
+        t.processing = false;
+    } } done { trace, buffer, *this };
 
     int numNotes = 0;
     for (const auto metadata : midi)
@@ -345,8 +441,10 @@ void ApeScapeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     if (auto* head = getPlayHead())
         if (const auto position = head->getPosition())
         {
+            // Algunos DAW dan tempo 0 o sin sentido (parados, o al empezar un render): se conserva el último válido.
             if (const auto bpm = position->getBpm())
-                transport.bpm = *bpm;
+                if (std::isfinite (*bpm) && *bpm >= 1.0 && *bpm <= 2000.0)
+                    lastBpm = *bpm;
             if (const auto ppq = position->getPpqPosition())
             {
                 transport.ppq = *ppq;
@@ -354,6 +452,7 @@ void ApeScapeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
             }
             transport.playing = position->getIsPlaying();
         }
+    transport.bpm = lastBpm;
 
     auto mainBus = getBusBuffer (buffer, true, 0);
     float* channels[ape::maxChannels] = {};
@@ -370,6 +469,8 @@ void ApeScapeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         for (int c = 0; c < numSidechain; ++c)
             sidechain[c] = sidechainBus.getReadPointer (c);
     }
+
+    feedBypass (mainBus, false);
 
     // Scope: picos de kick y de entrada antes de procesar, y de salida después, colocados por posición musical.
     const int numSamples = buffer.getNumSamples();
@@ -420,13 +521,48 @@ void ApeScapeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     scope.playPosition.store (freePpq, std::memory_order_relaxed);
     scope.bpm.store (transport.bpm, std::memory_order_relaxed);
 
-    // El cambio de latencia se declara al DAW; el aviso sale del hilo de audio sin bloquear.
-    const int latency = engine.latencySamples (params);
-    if (latency != reportedLatency)
+    // El audio solo anota la latencia que usa; declararla al DAW es cosa del temporizador (hilo de mensajes).
+    reportedLatency = engine.latencySamples (params);
+}
+
+void ApeScapeProcessor::feedBypass (juce::AudioBuffer<float>& mainBus, bool replaceWithDelayed) noexcept
+{
+    const int numSamples = mainBus.getNumSamples();
+    const int numChannels = juce::jmin (mainBus.getNumChannels(), ape::maxChannels);
+    const int size = (int) bypassHistory[0].size();
+    if (size < 2)
+        return;
+    const int delay = juce::jlimit (0, size - 1, reportedLatency);
+
+    for (int c = 0; c < numChannels; ++c)
     {
-        reportedLatency = latency;
-        setLatencySamples (latency);
+        auto* data = mainBus.getWritePointer (c);
+        auto& history = bypassHistory[(size_t) c];
+        int write = bypassWrite;
+        for (int i = 0; i < numSamples; ++i)
+        {
+            history[(size_t) write] = data[i];
+            if (replaceWithDelayed)
+            {
+                int read = write - delay;
+                data[i] = history[(size_t) (read < 0 ? read + size : read)];
+            }
+            if (++write == size)
+                write = 0;
+        }
     }
+    bypassWrite = (bypassWrite + numSamples) % size;
+}
+
+// Bypass del DAW: la entrada sale tal cual, pero con el mismo retraso que declara el plugin.
+void ApeScapeProcessor::processBlockBypassed (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
+{
+    midi.clear();
+    reportedLatency = engine.latencySamples (readParams());     // puede arrancar ya en bypass, sin haber procesado nunca
+    auto mainBus = getBusBuffer (buffer, true, 0);
+    feedBypass (mainBus, true);
+    for (int c = getMainBusNumInputChannels(); c < getTotalNumOutputChannels(); ++c)
+        buffer.clear (c, 0, buffer.getNumSamples());
 }
 
 juce::AudioProcessorEditor* ApeScapeProcessor::createEditor()
@@ -477,9 +613,12 @@ void ApeScapeProcessor::applyState (const juce::ValueTree& state)
     for (int s = 0; s < ape::numStages; ++s)
         setCustomShape (s, shapeFromString (state.getProperty ("customShape" + juce::String (s + 1)).toString()));
     presetName = state.getProperty ("presetName").toString();
-    parameters.replaceState (state.createCopy());
-    if (auto* auto_ = parameters.getParameter ("align_auto"))      // Auto es una pulsación: nunca se carga encendido
-        auto_->setValueNotifyingHost (0.0f);
+    auto copy = state.createCopy();
+    if (auto autoParam = copy.getChildWithProperty ("id", "align_auto"); autoParam.isValid())
+        autoParam.setProperty ("value", 0.0f, nullptr);             // Auto es una pulsación: nunca se carga encendido
+    parameters.replaceState (copy);
+    if (juce::MessageManager::existsAndIsCurrentThread())
+        declareLatency();
     if (onStateReplaced)
         onStateReplaced();
 }

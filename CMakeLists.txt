@@ -13,6 +13,14 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # Runtime estático en Windows: los binarios no dependen de las DLL de Visual C++.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
+# Diagnóstico: -DAPESCAPE_ASAN=ON compila todo con AddressSanitizer (accesos fuera de límites, memoria liberada).
+# Usar en una carpeta de compilación aparte; ver build_asan.bat.
+option(APESCAPE_ASAN "Compilar con AddressSanitizer" OFF)
+if(APESCAPE_ASAN AND MSVC)
+    add_compile_options(/fsanitize=address /Zi /Oy-)
+    add_link_options(/DEBUG /INCREMENTAL:NO)
+endif()
+
 add_subdirectory(external/JUCE)
 add_subdirectory(external/clap-juce-extensions EXCLUDE_FROM_ALL)
 
@@ -70,6 +78,21 @@ target_compile_options(ApeUiSnapshot PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 target_compile_definitions(ApeUiSnapshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1
     JucePlugin_Name="apeSCape" JucePlugin_VersionString="${PROJECT_VERSION}")
 target_link_libraries(ApeUiSnapshot
+    PRIVATE
+        apescape_dsp
+        juce::juce_audio_utils
+        juce::juce_dsp
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags)
+
+# Pruebas de compatibilidad: el plugin real sometido a lo que hacen los DAW y los validadores.
+juce_add_console_app(ApeHostTests PRODUCT_NAME "ApeHostTests")
+target_sources(ApeHostTests PRIVATE tests/HostTests.cpp ${APESCAPE_PLUGIN_SOURCES})
+target_compile_options(ApeHostTests PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+target_compile_definitions(ApeHostTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1
+    JucePlugin_Name="apeSCape" JucePlugin_VersionString="${PROJECT_VERSION}")
+target_link_libraries(ApeHostTests
     PRIVATE
         apescape_dsp
         juce::juce_audio_utils

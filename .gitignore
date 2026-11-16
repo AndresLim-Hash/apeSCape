@@ -4,3 +4,4 @@ dist/
 research/measurements/*.wav
 .vs/
 .DS_Store
+tools/validadores/

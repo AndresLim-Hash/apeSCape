@@ -2,13 +2,16 @@
 
 Procesador de sidechain multietapa: cuatro etapas de ducking en serie, multibanda y alineación de fase entre kick y bajo.
 
-**Estado: motor DSP completo e interfaz propia (Fase 9).** Cuatro etapas con 12 formas, disparo Sync, MIDI y Audio,
-True Multiband, alineación de fase, Adaptive, Spectra, RingMod, Mono Maker, anchura, mezcla y Ceiling. La interfaz es una primera
-versión y **todavía no se ha probado dentro de un DAW**. Ver `docs/03-fase6-motor.md`, `docs/04-fase7-avanzado.md`,
-`docs/05-fase8-salida.md` y `docs/06-fase9-interfaz.md`.
+**Estado: motor DSP completo, interfaz propia y compatibilidad comprobada en Reaper (Fase 10).** Cuatro etapas con 12 formas,
+disparo Sync, MIDI y Audio, True Multiband, alineación de fase, Adaptive, Spectra, RingMod, Mono Maker, anchura, mezcla y
+Ceiling. VST3 y CLAP probados en Reaper; **sin probar todavía en Ableton ni en otros DAW**, y sin pasar validadores externos.
+Ver `docs/03-fase6-motor.md`, `docs/04-fase7-avanzado.md`, `docs/05-fase8-salida.md`, `docs/06-fase9-interfaz.md` y
+`docs/07-fase10-compatibilidad.md`.
 
-Pruebas: `build\ApeDspTests.exe`, `build\ApeAdvancedTests.exe`, `build\ApeOutputTests.exe` y
+Pruebas: `build\ApeDspTests.exe`, `build\ApeAdvancedTests.exe`, `build\ApeOutputTests.exe`,
+`build\ApeHostTests_artefacts\Release\ApeHostTests.exe` (compatibilidad con DAW) y
 `build\ApeUiSnapshot_artefacts\Release\ApeUiSnapshot.exe <carpeta>` (interfaz y estado; además guarda capturas).
+`build_asan.bat` repite las pruebas con AddressSanitizer.
 
 ## Compilar (Windows)
 

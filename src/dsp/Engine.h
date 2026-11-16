@@ -176,6 +176,9 @@ public:
     }
     void requestTruePeak (bool wanted) noexcept { truePeakRequested.store (wanted, std::memory_order_relaxed); }
 
+    /** Muestras no finitas que la protección de salida ha tenido que sustituir por cero. Debe ser siempre 0. */
+    int nonFiniteCount() const noexcept { return nonFinite.load (std::memory_order_relaxed); }
+
     /** Procesa en el sitio. sidechain puede ser nullptr (numSidechain = 0). notes: ordenadas por offset. */
     void process (float* const* channels, int numChannels, const float* const* sidechain, int numSidechain, int numSamples,
                   const TransportInfo& transport, const EngineParams& params, const NoteEvent* notes = nullptr, int numNotes = 0) noexcept
@@ -413,7 +416,10 @@ public:
 
             for (int c = 0; c < numChannels; ++c)
             {
-                const float value = std::isfinite (out[c]) ? out[c] : 0.0f;
+                const bool finite = std::isfinite (out[c]);
+                if (! finite)
+                    nonFinite.fetch_add (1, std::memory_order_relaxed);
+                const float value = finite ? out[c] : 0.0f;
                 channels[c][i] = value;
                 blockPeak = std::max (blockPeak, std::abs (value));
                 if (measureTruePeak)
@@ -499,5 +505,6 @@ private:
     float wetMix = 1.0f, outputGain = 1.0f, heldKick = 0.0f, heldOut = 0.0f, heldTrue = 0.0f;
     std::atomic<float> publishedKickPeak { 0.0f }, publishedOutPeak { 0.0f }, publishedTruePeak { 0.0f }, publishedReduction { 0.0f };
     std::atomic<bool> truePeakRequested { false };
+    std::atomic<int> nonFinite { 0 };
 };
 }

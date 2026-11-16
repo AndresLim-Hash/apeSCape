@@ -1,0 +1,29 @@
+REAPER 7.86/x64
+CARGA | VST3: apeSCape | tipo=VST3 | params=76 | pines in=4 out=2 | pdc=0
+VENTANA | VST3: apeSCape | abierta
+PDC Audio + Adaptive | VST3: apeSCape | 4631 muestras (esperado 105 ms a la frecuencia del dispositivo: 4631 a 44,1 kHz, 5040 a 48 kHz)
+    Disparo = Audio
+    Interacción = Adaptive
+    Etapa 1 Posición = 0.00
+    Etapa 1 Forma = Clásica
+    Etapa 1 División = 1/4
+    Alineación Delay = 0.00 ms
+RENDER | wet_vst3.wav
+RENDER | dry_vst3.wav
+ESTADO copiado a otra pista | VST3: apeSCape | parametros distintos: 0
+PDC de vuelta en Sync | VST3: apeSCape | 0 muestras (esperado 0)
+CARGA | CLAP: apeSCape | tipo=CLAP | params=75 | pines in=4 out=2 | pdc=0
+VENTANA | CLAP: apeSCape | abierta
+PDC Audio + Adaptive | CLAP: apeSCape | 4631 muestras (esperado 105 ms a la frecuencia del dispositivo: 4631 a 44,1 kHz, 5040 a 48 kHz)
+    Disparo = Audio
+    Interacción = Adaptive
+    Etapa 1 Posición = 0.00
+    Etapa 1 Forma = Clásica
+    Etapa 1 División = 1/4
+    Alineación Delay = 0.00 ms
+RENDER | wet_clap.wav
+RENDER | dry_clap.wav
+ESTADO copiado a otra pista | CLAP: apeSCape | parametros distintos: 0
+PDC de vuelta en Sync | CLAP: apeSCape | 0 muestras (esperado 0)
+RENDER | sin_plugin.wav
+FIN

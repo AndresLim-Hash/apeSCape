@@ -25,9 +25,10 @@ public:
     ape::AutoAlignResult getLastAutoAlign() const noexcept { return lastAutoAlign; }
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
-    void releaseResources() override {}
+    void releaseResources() override { traceSummary ("release"); }
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
     void processBlock (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
+    void processBlockBypassed (juce::AudioBuffer<float>&, juce::MidiBuffer&) override;
     using juce::AudioProcessor::processBlock;
 
     juce::AudioProcessorEditor* createEditor() override;
@@ -140,13 +141,34 @@ private:
     int scopeColumn[4] = { -1, -1, -1, -1 };
     std::vector<float> kickHistory { 0.0f };
     int kickWrite = 0, waveWrite = 0;
-    double freePpq = 0.0;
+    double freePpq = 0.0, lastBpm = 120.0;
     bool autoAlignPending = false;
     ape::AutoAlignResult lastAutoAlign;
 
     static constexpr int maxNotesPerBlock = 256;
     std::array<ape::NoteEvent, maxNotesPerBlock> noteEvents;
-    int reportedLatency = 0;
+    int reportedLatency = 0;           // la que usa el hilo de audio; al DAW se le declara desde el hilo de mensajes
+
+    // Entrada retrasada `reportedLatency` muestras: lo que suena con el bypass del DAW, para que no se mueva en el tiempo.
+    std::array<std::vector<float>, ape::maxChannels> bypassHistory;
+    int bypassWrite = 0;
+    void feedBypass (juce::AudioBuffer<float>& mainBus, bool replaceWithDelayed) noexcept;
+    void declareLatency();
+
+    // Traza de diagnóstico (solo si existe la variable de entorno APESCAPE_TRACE al cargar el plugin).
+    struct Trace
+    {
+        bool enabled = false;
+        std::atomic<bool> preparing { false }, processing { false };
+        std::atomic<int> overlaps { 0 };
+        juce::int64 blocks = 0, samples = 0, lastThread = 0;
+        double lastBpm = 0.0;
+        bool lastPlaying = false;
+        int lastSize = 0, changes = 0;
+        float peakIn = 0.0f, peakOut = 0.0f, peakKick = 0.0f;
+        void write (const juce::String& line) const;
+    } trace;
+    void traceSummary (const char* when);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ApeScapeProcessor)
 };
