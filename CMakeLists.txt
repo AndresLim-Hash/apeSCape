@@ -36,7 +36,7 @@ else()
 endif()
 
 juce_add_plugin(apeSCape
-    COMPANY_NAME "BlackPanda"
+    COMPANY_NAME "Blackpanda"
     BUNDLE_ID com.blackpanda.apescape
     PLUGIN_MANUFACTURER_CODE Bpnd
     PLUGIN_CODE Apsc

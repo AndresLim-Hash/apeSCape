@@ -1,4 +1,4 @@
-﻿# apeSCape · BlackPanda
+﻿# apeSCape · Blackpanda
 
 Procesador de sidechain multietapa: cuatro etapas de ducking en serie, multibanda y alineación de fase entre kick y bajo.
 

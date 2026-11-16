@@ -98,7 +98,7 @@ automatización de proyectos guardados. Los nuevos, al final, con otro `versionH
 - **Proyecto** (`getStateInformation`): el árbol XML del `AudioProcessorValueTreeState` en binario de JUCE, con propiedades
   añadidas: `stateVersion` (1), `customShape1..4` (`"x,y,curva;…"`), `presetName`, `uiWidth`, `selectedStage`, `scopeView`.
   Datos corruptos o ajenos se ignoran.
-- **Preset de usuario**: el mismo XML en texto, `Documentos/BlackPanda/apeSCape/Presets/*.apepreset`.
+- **Preset de usuario**: el mismo XML en texto, `Documentos/Blackpanda/apeSCape/Presets/*.apepreset`.
 - **Forma de usuario**: una línea `"x,y,curva;…"`, `.../Formas/*.apeforma`.
 - **Presets de fábrica**: tabla en `src/plugin/FactoryPresets.h`; cada uno indica solo lo que cambia respecto al inicio.
   Para añadir uno basta una línea; la batería de compatibilidad comprueba que sus valores caben en rango y que suena.

@@ -24,7 +24,7 @@ namespace
 {
 const wchar_t* const appName = L"apeSCape";
 const wchar_t* const version = APE_VERSION_W;
-const wchar_t* const uninstallKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\BlackPanda apeSCape";
+const wchar_t* const uninstallKey = L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\Blackpanda apeSCape";
 const wchar_t* const uninstallerName = L"Desinstalar apeSCape.exe";
 const wchar_t* const brandFolder = L"Blackpanda";
 
@@ -204,11 +204,12 @@ std::wstring install (const Targets& t)
     if (t.system)
     {
         HKEY key = nullptr;
+        RegDeleteKeyExW (HKEY_LOCAL_MACHINE, uninstallKey, KEY_WOW64_64KEY, 0);     // se rehace entera (también corrige el nombre de versiones anteriores)
         if (RegCreateKeyExW (HKEY_LOCAL_MACHINE, uninstallKey, 0, nullptr, 0, KEY_WRITE | KEY_WOW64_64KEY, nullptr, &key, nullptr) == ERROR_SUCCESS)
         {
             setRegistryString (key, L"DisplayName", std::wstring (appName) + L" " + version);
             setRegistryString (key, L"DisplayVersion", version);
-            setRegistryString (key, L"Publisher", L"BlackPanda");
+            setRegistryString (key, L"Publisher", L"Blackpanda");
             setRegistryString (key, L"InstallLocation", t.appFolder.wstring());
             setRegistryString (key, L"UninstallString", L"\"" + uninstaller.wstring() + L"\" /desinstalar");
             setRegistryString (key, L"QuietUninstallString", L"\"" + uninstaller.wstring() + L"\" /desinstalar /silencioso");
@@ -318,8 +319,8 @@ int WINAPI wWinMain (HINSTANCE, HINSTANCE, PWSTR commandLine, int)
         if (! silent)
         {
             const std::wstring question = remove
-                ? title + L"\n\nSe va a desinstalar apeSCape de este equipo.\nTus presets (Documentos\\BlackPanda\\apeSCape) no se tocan.\n\n¿Continuar?"
-                : title + L" · BlackPanda\n\nSe va a instalar:\n\n  VST3:  " + targets.vst3Bundle.wstring() + L"\n  CLAP:  " + targets.clapFile.wstring()
+                ? title + L"\n\nSe va a desinstalar apeSCape de este equipo.\nTus presets (Documentos\\Blackpanda\\apeSCape) no se tocan.\n\n¿Continuar?"
+                : title + L" · Blackpanda\n\nSe va a instalar:\n\n  VST3:  " + targets.vst3Bundle.wstring() + L"\n  CLAP:  " + targets.clapFile.wstring()
                         + L"\n  Manual:  " + targets.appFolder.wstring() + L"\n\nCierra tu DAW antes de continuar.\n\n¿Instalar?";
             if (MessageBoxW (nullptr, question.c_str(), title.c_str(), MB_YESNO | MB_ICONQUESTION) != IDYES)
                 return 1;

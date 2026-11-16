@@ -7,7 +7,7 @@
 * Scanning classes...
 
   Factory Info:
-	vendor = BlackPanda
+	vendor = Blackpanda
 	url = 
 	email = 
 

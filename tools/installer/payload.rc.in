@@ -17,7 +17,7 @@ BEGIN
     BEGIN
         BLOCK "0C0A04B0"
         BEGIN
-            VALUE "CompanyName", "BlackPanda"
+            VALUE "CompanyName", "Blackpanda"
             VALUE "FileDescription", "Instalador de apeSCape"
             VALUE "ProductName", "apeSCape"
             VALUE "FileVersion", "@PROJECT_VERSION@"

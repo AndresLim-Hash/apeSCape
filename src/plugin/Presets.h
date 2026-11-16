@@ -1,6 +1,6 @@
 // Presets en disco, compartidos por todos los proyectos y formatos:
-//   Documentos/BlackPanda/apeSCape/Presets/*.apepreset   (todo el plugin, en XML)
-//   Documentos/BlackPanda/apeSCape/Formas/*.apeforma     (una curva: "x,y,curva;x,y,curva;…")
+//   Documentos/Blackpanda/apeSCape/Presets/*.apepreset   (todo el plugin, en XML)
+//   Documentos/Blackpanda/apeSCape/Formas/*.apeforma     (una curva: "x,y,curva;x,y,curva;…")
 // Los favoritos se guardan en un archivo de texto por carpeta. Todo esto ocurre en el hilo de mensajes.
 #pragma once
 
@@ -10,7 +10,7 @@ class PresetFolder
 {
 public:
     PresetFolder (const juce::String& subfolder, const juce::String& fileExtension)
-        : folder (juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("BlackPanda/apeSCape").getChildFile (subfolder)),
+        : folder (juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Blackpanda/apeSCape").getChildFile (subfolder)),
           extension (fileExtension)
     {
     }

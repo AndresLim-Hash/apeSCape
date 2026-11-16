@@ -21,7 +21,7 @@ Editor de envolventes (forma Personalizada): clic añade un punto, arrastrar lo 
 tramo lo curva, rejilla con ajuste (Mayús lo desactiva), Deshacer / Rehacer / Restablecer por etapa. Doble clic o «Editar» sobre
 una forma de fábrica la copia a Personalizada. En una forma de fábrica, arrastrar a los lados cambia la Posición.
 
-Presets: carpeta `Documentos/BlackPanda/apeSCape/Presets` (todo el plugin) y `.../Formas` (una curva), compartidas por todos los
+Presets: carpeta `Documentos/Blackpanda/apeSCape/Presets` (todo el plugin) y `.../Formas` (una curva), compartidas por todos los
 proyectos y formatos.
 
 ## Cómo está hecha
