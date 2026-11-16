@@ -4,7 +4,8 @@ Procesador de sidechain multietapa: cuatro etapas de ducking en serie, multiband
 
 **Estado: motor DSP completo, interfaz propia y compatibilidad comprobada en Reaper (Fase 10).** Cuatro etapas con 12 formas,
 disparo Sync, MIDI y Audio, True Multiband, alineación de fase, Adaptive, Spectra, RingMod, Mono Maker, anchura, mezcla y
-Ceiling. VST3 y CLAP probados en Reaper; **sin probar todavía en Ableton ni en otros DAW**, y sin pasar validadores externos.
+Ceiling, con 53 presets de fábrica (`docs/09-presets-fabrica.md`). VST3 y CLAP probados en Reaper y el VST3 pasa el validador
+de Steinberg (537 de 537); **sin probar todavía en Ableton ni en otros DAW**.
 Ver `docs/03-fase6-motor.md`, `docs/04-fase7-avanzado.md`, `docs/05-fase8-salida.md`, `docs/06-fase9-interfaz.md` y
 `docs/07-fase10-compatibilidad.md`. Rendimiento medido en `docs/08-fase11-optimizacion.md` (0,35 % de un núcleo por defecto,
 2,7 % con todo activado; `build\ApeBench_artefacts\Release\ApeBench.exe` lo repite).

@@ -15,6 +15,7 @@ public:
     void resized() override;
 
     static constexpr int baseWidth = 1200, baseHeight = 780;
+    static constexpr int factoryIdBase = 10000;    // identificadores de los presets de fábrica en la lista
 
 private:
     /** Lienzo de tamaño fijo: pinta el fondo, la cabecera y los marcos. */

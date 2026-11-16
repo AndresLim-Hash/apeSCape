@@ -75,8 +75,8 @@ finitas ni dos hilos procesando a la vez. Queda anotado como riesgo abierto del 
 ## Sin hacer o sin probar
 
 1. **Validadores externos** (pluginval y clap-validator): descargados en `tools/validadores` pero **no ejecutados**; el
-   sistema de permisos bloqueó la ejecución de binarios descargados y falta el visto bueno del usuario. Tampoco el validador
-   de Steinberg.
+   sistema de permisos bloqueó la ejecución de binarios descargados y falta el visto bueno del usuario. El validador de
+   Steinberg sí se pasó después, a petición del usuario: 537 de 537 (ver `docs/09-presets-fabrica.md`).
 2. **Ableton, FL Studio, Studio One y Pro Tools**: sin probar. Solo Reaper. (Pro Tools necesita AAX, que no está previsto.)
 3. La copia instalada en `Common Files` es la de la Fase 9: no lleva estas correcciones hasta que se reinstale.
 4. Automatización dibujada en el DAW, guardado y reapertura de un proyecto completo, y cambio de tamaño de la ventana dentro

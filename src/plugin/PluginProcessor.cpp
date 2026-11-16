@@ -649,6 +649,41 @@ void ApeScapeProcessor::resetToDefaults()
         onStateReplaced();
 }
 
+bool ApeScapeProcessor::loadFactoryPreset (int index)
+{
+    const auto& all = factoryPresets();
+    if (index < 0 || index >= (int) all.size())
+        return false;
+    const auto& preset = all[(size_t) index];
+
+    for (auto* param : getParameters())
+        if (auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (param))
+        {
+            float target = ranged->getDefaultValue();
+            for (const auto& [id, value] : preset.values)
+                if (ranged->paramID == id)
+                    target = ranged->convertTo0to1 (value);
+            if (std::abs (ranged->getValue() - target) > 1.0e-7f)
+                ranged->setValueNotifyingHost (target);
+        }
+
+    for (int s = 0; s < ape::numStages; ++s)
+    {
+        ape::Shape shape;
+        for (const auto& [stage, points] : preset.shapes)
+            if (stage == s)
+                shape = shapeFromString (points);
+        setCustomShape (s, shape);
+    }
+    presetName = text (preset.name);
+    if (juce::MessageManager::existsAndIsCurrentThread())
+        declareLatency();
+    updateHostDisplay (juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged (true));
+    if (onStateReplaced)
+        onStateReplaced();
+    return true;
+}
+
 void ApeScapeProcessor::switchAb (int slot)
 {
     if (slot == abSlot)

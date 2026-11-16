@@ -3,6 +3,7 @@
 
 #include "../dsp/Engine.h"
 #include "Presets.h"
+#include "FactoryPresets.h"
 #include "ScopeData.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -43,7 +44,7 @@ public:
     int getNumPrograms() override { return 1; }
     int getCurrentProgram() override { return 0; }
     void setCurrentProgram (int) override {}
-    const juce::String getProgramName (int) override { return {}; }
+    const juce::String getProgramName (int) override { return "apeSCape"; }     // VST3 exige que el programa tenga nombre
     void changeProgramName (int, const juce::String&) override {}
 
     void getStateInformation (juce::MemoryBlock& destData) override;
@@ -68,6 +69,9 @@ public:
     juce::String getStateAsXml();
     bool setStateFromXml (const juce::String& xml);
     void resetToDefaults();
+
+    /** Carga un preset de fábrica (índice en factoryPresets()): valores por defecto más lo que el preset cambia. */
+    bool loadFactoryPreset (int index);
 
     /** Comparación A/B: dos copias completas del plugin. Cambiar guarda la actual y carga la otra. */
     int getAbSlot() const noexcept { return abSlot; }

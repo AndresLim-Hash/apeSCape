@@ -176,10 +176,13 @@ void ApeScapeEditor::buildHeader()
         const int id = presetBox->getSelectedId();
         if (id == 1)
             proc.resetToDefaults();
+        else if (id >= factoryIdBase)
+            proc.loadFactoryPreset (id - factoryIdBase);
         else if (id > 1)
         {
-            const auto name = presetBox->getItemText (presetBox->getSelectedItemIndex()).fromFirstOccurrenceOf (u8 ("\xe2\x98\x85 "), false, false);
-            const auto clean = name.isNotEmpty() ? name : presetBox->getItemText (presetBox->getSelectedItemIndex());
+            const auto shown = presetBox->getText();
+            const auto name = shown.fromFirstOccurrenceOf (u8 ("\xe2\x98\x85 "), false, false);
+            const auto clean = name.isNotEmpty() ? name : shown;
             if (proc.setStateFromXml (proc.presets.load (clean)))
                 proc.presetName = clean;
         }
@@ -569,6 +572,26 @@ void ApeScapeEditor::refreshPresetList()
     presetBox->addItem ("INIT", 1);
     presetBox->addSeparator();
     int id = 2, selected = 0;
+
+    // Presets de fábrica, un submenú por categoría.
+    auto* root = presetBox->getRootMenu();
+    root->addSectionHeader (u8 ("De fábrica"));
+    const auto& factory = factoryPresets();
+    for (size_t i = 0; i < factory.size();)
+    {
+        juce::PopupMenu sub;
+        const juce::String category = u8 (factory[i].category);
+        for (; i < factory.size() && category == u8 (factory[i].category); ++i)
+        {
+            const auto name = u8 (factory[i].name);
+            sub.addItem (factoryIdBase + (int) i, name);
+            if (name == proc.presetName)
+                selected = factoryIdBase + (int) i;
+        }
+        root->addSubMenu (category, sub);
+    }
+    root->addSectionHeader (u8 ("Tus presets"));
+
     for (const auto& name : proc.presets.list())
     {
         presetBox->addItem ((proc.presets.isFavourite (name) ? u8 ("\xe2\x98\x85 ") : juce::String()) + name, id);

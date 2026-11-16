@@ -537,6 +537,94 @@ void testEditorWhileProcessing()
     check (true, "ventana: crear y destruir sin mostrar");
 }
 
+// --- Presets de fábrica: todos cargan, piden valores válidos, suenan y sobreviven a guardar y cargar
+
+void testFactoryPresets()
+{
+    const auto& presets = factoryPresets();
+    juce::StringArray names;
+    int badValues = 0, badSound = 0, badState = 0, silent = 0;
+
+    for (int index = 0; index < (int) presets.size(); ++index)
+    {
+        const auto& preset = presets[(size_t) index];
+        names.addIfNotAlreadyThere (juce::String::fromUTF8 (preset.name));
+
+        Rig rig (48000.0, 256);
+        if (! rig.p.loadFactoryPreset (index))
+            ++badValues;
+
+        // Cada valor pedido existe y cabe en el rango de su parámetro; lo demás queda en su valor por defecto.
+        for (auto* param : rig.p.getParameters())
+        {
+            auto* ranged = dynamic_cast<juce::RangedAudioParameter*> (param);
+            float expected = ranged->convertFrom0to1 (ranged->getDefaultValue());
+            for (const auto& [id, value] : preset.values)
+                if (ranged->paramID == id)
+                    expected = value;
+            const float actual = ranged->convertFrom0to1 (ranged->getValue());
+            if (std::abs (actual - expected) > 0.011f * std::max (1.0f, std::abs (expected)))
+            {
+                ++badValues;
+                std::printf ("    %s: %s pedido %g, queda %g\n", preset.name, ranged->paramID.toRawUTF8(), (double) expected, (double) actual);
+            }
+        }
+        for (const auto& [id, value] : preset.values)
+            if (rig.p.parameters.getParameter (id) == nullptr)
+            {
+                ++badValues;
+                std::printf ("    %s: no existe %s\n", preset.name, id);
+            }
+        for (const auto& [stage, points] : preset.shapes)
+            if (rig.p.getCustomShape (stage).getPoints().size() < 3)
+                ++badValues;
+
+        // Suena: con kick en el sidechain y una nota por negra.
+        rig.p.prepareToPlay (48000.0, 256);
+        juce::int64 nextNote = 0;
+        while (rig.head.samples < 96000)
+        {
+            juce::MidiBuffer midi;
+            if (rig.head.samples >= nextNote)
+            {
+                midi.addEvent (juce::MidiMessage::noteOn (1, 36, (juce::uint8) 100), 0);
+                midi.addEvent (juce::MidiMessage::noteOff (1, 36), 200);
+                nextNote += 24000;
+            }
+            rig.block (256, &midi);
+        }
+        if (! rig.finite || rig.peak > 2.0f)
+        {
+            ++badSound;
+            std::printf ("    %s: pico %s\n", preset.name, db (rig.peak).toRawUTF8());
+        }
+        if (rig.peak < 0.05f)
+        {
+            ++silent;
+            std::printf ("    %s: no deja pasar nada\n", preset.name);
+        }
+
+        // Guardar y cargar en otra instancia: mismo sonido y mismo nombre.
+        juce::MemoryBlock data;
+        rig.p.getStateInformation (data);
+        Rig other (48000.0, 256);
+        other.p.setStateInformation (data.getData(), (int) data.getSize());
+        rig.p.prepareToPlay (48000.0, 256);
+        other.p.prepareToPlay (48000.0, 256);
+        rig.head.samples = other.head.samples = 0;
+        rig.captured.clear();
+        rig.run (1.0, 256);
+        other.run (1.0, 256);
+        if (rig.captured != other.captured || rig.p.presetName != other.p.presetName)
+            ++badState;
+    }
+
+    check (names.size() == (int) presets.size(), "presets de fábrica: " + juce::String ((int) presets.size()) + " presets con nombres distintos");
+    check (badValues == 0, "presets de fábrica: todos los valores existen y caben en su rango", juce::String (badValues) + " errores");
+    check (badSound == 0 && silent == 0, "presets de fábrica: todos suenan, sin picos fuera de lugar");
+    check (badState == 0, "presets de fábrica: guardar y cargar da el mismo sonido y el mismo nombre", juce::String (badState) + " distintos");
+}
+
 // --- 10. Varias instancias a la vez no comparten nada
 
 void testInstances()
@@ -575,6 +663,7 @@ int main()
     testTransport();
     testSilence();
     testEditorWhileProcessing();
+    testFactoryPresets();
     testInstances();
 
     std::printf (failures == 0 ? "\nTODO CORRECTO (0 fallos)\n" : "\nFALLOS: %d\n", failures);
