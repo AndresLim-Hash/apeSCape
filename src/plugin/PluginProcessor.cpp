@@ -705,6 +705,7 @@ void ApeScapeProcessor::getStateInformation (juce::MemoryBlock& destData)
     state.setProperty ("uiWidth", uiWidth, nullptr);
     state.setProperty ("selectedStage", selectedStage, nullptr);
     state.setProperty ("scopeView", scopeView, nullptr);
+    state.setProperty ("tourShown", tourShown.load(), nullptr);
     if (const auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -719,6 +720,7 @@ void ApeScapeProcessor::setStateInformation (const void* data, int sizeInBytes)
     uiWidth = state.getProperty ("uiWidth", 0);
     selectedStage = juce::jlimit (0, ape::numStages - 1, (int) state.getProperty ("selectedStage", 0));
     scopeView = state.getProperty ("scopeView", false);
+    tourShown = (bool) state.getProperty ("tourShown", true);     // sin la propiedad: proyecto de antes de la ayuda
     applyState (state);
 }
 

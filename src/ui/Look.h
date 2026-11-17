@@ -202,20 +202,23 @@ private:
 };
 
 //==============================================================================
-/** Mando giratorio con su nombre encima y su valor debajo, ligado a un parámetro. */
-class Knob : public juce::Component
+/** Mando giratorio con su nombre encima y su valor debajo, ligado a un parámetro. El nombre y el valor
+    muestran la misma explicación que el mando; las guías lo encuentran por su identificador (el del parámetro). */
+class Knob : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     Knob (juce::AudioProcessorValueTreeState& state, const juce::String& paramId, const juce::String& labelText, const juce::String& tooltip,
           juce::Colour colour = Theme::accent)
     {
+        setComponentID (paramId);
+        setTooltip (tooltip);
+        slider.setTooltip (tooltip);        // antes de crear la caja del valor: la copia al crearla
         slider.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
         slider.setTextBoxStyle (juce::Slider::TextBoxBelow, false, 76, 16);
         slider.setColour (juce::Slider::trackColourId, colour);
         slider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
         slider.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
         slider.setColour (juce::Slider::textBoxTextColourId, Theme::text);
-        slider.setTooltip (tooltip);
         attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (state, paramId, slider);
         if (auto* param = state.getParameter (paramId))
             slider.setDoubleClickReturnValue (true, param->convertFrom0to1 (param->getDefaultValue()));
@@ -246,11 +249,13 @@ private:
 };
 
 /** Lista desplegable ligada a un parámetro, con nombre opcional encima. */
-class ChoiceBox : public juce::Component
+class ChoiceBox : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     ChoiceBox (juce::AudioProcessorValueTreeState& state, const juce::String& paramId, const juce::String& labelText, const juce::String& tooltip)
     {
+        setComponentID (paramId);
+        setTooltip (tooltip);
         if (auto* param = dynamic_cast<juce::AudioParameterChoice*> (state.getParameter (paramId)))
             box.addItemList (param->choices, 1);
         box.setTooltip (tooltip);
@@ -291,6 +296,7 @@ public:
                  juce::Colour colour = Theme::accent)
         : juce::TextButton (text)
     {
+        setComponentID (paramId);
         setClickingTogglesState (true);
         setTooltip (tooltip);
         setColour (juce::TextButton::buttonOnColourId, colour.withAlpha (0.18f));

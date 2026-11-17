@@ -3,6 +3,7 @@
 #pragma once
 
 #include "Views.h"
+#include "Guide.h"
 
 class ApeScapeEditor final : public juce::AudioProcessorEditor,
                              private juce::Timer
@@ -16,6 +17,19 @@ public:
 
     static constexpr int baseWidth = 1200, baseHeight = 780;
     static constexpr int factoryIdBase = 10000;    // identificadores de los presets de fábrica en la lista
+
+    // --- Ayuda: un tour de toda la ventana y una guía por sección (el "?" junto a cada título).
+    enum Section { secHeader, secDisplay, secStages, secShapes, secTrigger, secAlign, secInteraction, secMultiband, secOutput, numSections };
+    static juce::String sectionName (int section);
+    void startTour (bool automatic = false);
+    void startSectionGuide (int section);
+    Guide& getGuide() noexcept { return guide; }
+    juce::Button* getHelpDot (int section) const noexcept { return helpDots[(size_t) section]; }
+    juce::Component& getCanvas() noexcept { return canvas; }
+
+    /** "No volver a abrir el tour solo", para todas las instancias de este ordenador. */
+    static bool tourDisabledEverywhere();
+    static void setTourDisabledEverywhere (bool disabled);
 
 private:
     /** Lienzo de tamaño fijo: pinta el fondo, la cabecera y los marcos. */
@@ -74,6 +88,14 @@ private:
     void askName (const juce::String& title, const juce::String& initial, std::function<void (juce::String)> done);
     void setScale (float scale);
 
+    void addHelpDot (int section, juce::Rectangle<int> panel, const juce::String& title, juce::Colour colour);
+    void showHelpMenu();
+    std::vector<Guide::Step> sectionSteps (int section);
+    /** Lo que ocupa en el lienzo el control visible con ese identificador (el del parámetro, o uno propio); vacío si no se ve. */
+    juce::Rectangle<int> areaOf (const juce::String& id) const;
+    juce::Rectangle<int> areaOf (std::initializer_list<const char*> ids) const;
+    juce::Rectangle<int> stageArea (const char* name) const;
+
     ApeScapeProcessor& proc;
     ApeLook look;
     Canvas canvas;
@@ -102,6 +124,10 @@ private:
     int lastStage = -1, tick = 0;
     ui::Playhead* playhead = nullptr;
     juce::uint64 lastParamKey = 0;
+
+    juce::TextButton* helpButton = nullptr;
+    std::array<juce::Button*, numSections> helpDots {};
+    Guide guide;        // la última del lienzo: va por encima de todo
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ApeScapeEditor)
 };

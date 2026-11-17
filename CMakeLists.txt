@@ -51,7 +51,7 @@ juce_add_plugin(apeSCape
     AU_MAIN_TYPE kAudioUnitType_MusicEffect
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
-set(APESCAPE_PLUGIN_SOURCES src/plugin/PluginProcessor.cpp src/ui/PluginEditor.cpp)
+set(APESCAPE_PLUGIN_SOURCES src/plugin/PluginProcessor.cpp src/ui/PluginEditor.cpp src/ui/EditorHelp.cpp)
 target_sources(apeSCape PRIVATE ${APESCAPE_PLUGIN_SOURCES})
 target_compile_options(apeSCape PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 target_compile_definitions(apeSCape PUBLIC

@@ -1,23 +1,15 @@
 #include "PluginEditor.h"
+#include "Layout.h"
 
 using ui::paramValue;
 using ui::setParam;
 using ui::stageId;
 using Theme::u8;
+using namespace layout;
 
 namespace
 {
 using R = juce::Rectangle<int>;
-
-// Posición de los paneles sobre el lienzo de 1200 x 780.
-const R displayArea { 12, 62, 1176, 290 };
-const R stagePanel { 12, 360, 548, 128 };
-const R shapePanel { 568, 360, 620, 128 };
-const R triggerPanel { 12, 496, 296, 272 };
-const R alignPanel { 316, 496, 148, 272 };
-const R interactionPanel { 472, 496, 212, 272 };
-const R multibandPanel { 692, 496, 236, 272 };
-const R outputPanel { 936, 496, 252, 272 };
 }
 
 //==============================================================================
@@ -96,6 +88,11 @@ ApeScapeEditor::ApeScapeEditor (ApeScapeProcessor& p) : juce::AudioProcessorEdit
     buildOutputPanel();
     rebuildStageControls();
     updateVisibility();
+    helpDots[secHeader] = helpButton;
+
+    // La guía, encima de todo el lienzo: se escala con él, así que sus bocadillos siguen a los controles a cualquier tamaño.
+    canvas.addChildComponent (guide);
+    guide.setBounds (0, 0, baseWidth, baseHeight);
 
     // El estado puede cambiar entero desde otro hilo (carga de proyecto): se refresca en el de mensajes.
     juce::Component::SafePointer<ApeScapeEditor> safe (this);
@@ -120,6 +117,14 @@ ApeScapeEditor::ApeScapeEditor (ApeScapeProcessor& p) : juce::AudioProcessorEdit
 
     proc.requestTruePeak (true);
     startTimerHz (30);
+
+    // Primera apertura de una instancia nueva: el tour, cuando la ventana ya está en pantalla.
+    if (! proc.tourShown && ! tourDisabledEverywhere())
+        juce::Timer::callAfterDelay (400, [safe]
+        {
+            if (safe != nullptr && ! safe->guide.isRunning() && ! safe->proc.tourShown)
+                safe->startTour (true);
+        });
 }
 
 ApeScapeEditor::~ApeScapeEditor()
@@ -168,8 +173,10 @@ juce::TextButton& ApeScapeEditor::button (R bounds, const char* text, const char
 void ApeScapeEditor::buildHeader()
 {
     presetBox = &put<juce::ComboBox> (R (252, 14, 250, 26));
+    presetBox->setComponentID ("preset");
     presetBox->setTooltip (u8 ("Presets de todo el plugin: las cuatro etapas con sus formas, el disparo, la alineación, los modos y la salida. "
-                               "Se guardan en este ordenador y sirven para cualquier proyecto."));
+                               "INIT vuelve a los valores iniciales; De fábrica trae 53 por categorías; Tus presets se guardan en este ordenador "
+                               "y sirven para cualquier proyecto."));
     presetBox->setTextWhenNothingSelected (u8 ("Sin preset"));
     presetBox->onChange = [this]
     {
@@ -189,8 +196,9 @@ void ApeScapeEditor::buildHeader()
     };
     refreshPresetList();
 
-    button (R (508, 14, 70, 26), "Guardar", "Guarda el plugin tal como está como un preset nuevo.", [this] { savePreset(); });
-    button (R (584, 14, 30, 26), "\xe2\x8b\xaf", "Renombrar, eliminar, marcar como favorito, importar y exportar presets, y tamaño de la ventana.", [this] { showPresetMenu(); });
+    button (R (508, 14, 70, 26), "Guardar", "Guarda el plugin tal como está como un preset nuevo.", [this] { savePreset(); }).setComponentID ("preset-save");
+    button (R (584, 14, 30, 26), "\xe2\x8b\xaf", "Renombrar, eliminar, marcar como favorito, importar y exportar presets, y tamaño de la ventana (75 a 200 %).",
+            [this] { showPresetMenu(); }).setComponentID ("preset-menu");
 
     for (int slot = 0; slot < 2; ++slot)
     {
@@ -198,19 +206,33 @@ void ApeScapeEditor::buildHeader()
                                    "Comparación A/B: dos versiones completas del plugin. Pulsa para pasar de una a otra.", [this, slot] { proc.switchAb (slot); });
         abButtons[slot]->setClickingTogglesState (false);
     }
-    button (R (704, 14, 44, 26), "A\xe2\x86\x92" "B", "Copia la versión que estás oyendo a la otra.", [this] { proc.copyAbToOther(); });
+    button (R (704, 14, 44, 26), "A\xe2\x86\x92" "B", "Copia la versión que estás oyendo a la otra (la sobrescribe).", [this] { proc.copyAbToOther(); })
+        .setComponentID ("ab-copy");
+    abButtons[0]->setComponentID ("ab-a");
+    abButtons[1]->setComponentID ("ab-b");
 
-    latencyLabel = &put<juce::Label> (R (760, 14, 130, 26));
+    helpButton = &button (R (756, 14, 28, 26), "?", "Ayuda: el tour de apeSCape, la guía de cada sección y el manual. Con una guía abierta, la cierra. "
+                                                    "Además, deja el ratón quieto sobre cualquier control para ver qué hace.", [this] { showHelpMenu(); });
+    helpButton->setComponentID ("help");
+    helpButton->setColour (juce::TextButton::buttonColourId, Theme::accent.withAlpha (0.28f));
+    helpButton->setColour (juce::TextButton::textColourOffId, Theme::text);
+
+    latencyLabel = &put<juce::Label> (R (788, 14, 106, 26));
+    latencyLabel->setComponentID ("latency");
     latencyLabel->setFont (Theme::font (11.5f));
     latencyLabel->setColour (juce::Label::textColourId, Theme::dim);
     latencyLabel->setJustificationType (juce::Justification::centred);
-    latencyLabel->setTooltip (u8 ("Latencia que el plugin declara al DAW con los ajustes actuales. El DAW la compensa. "
-                                  "Solo la añaden el disparo por audio, Adaptive y el Ceiling."));
+    latencyLabel->setTooltip (u8 ("Latencia que el plugin declara al DAW con los ajustes actuales; el DAW la compensa. "
+                                  "Solo la añaden el disparo por Audio (su anticipación), Adaptive, el limitador del Ceiling y la Calidad x4 de los clips."));
 
     kickMeter = &put<ui::MeterBar> (R (900, 8, 288, 19), "KICK", Theme::dim);
-    kickMeter->setTooltip (u8 ("Pico del sidechain (el kick). Pulsa para poner a cero el máximo."));
+    kickMeter->setComponentID ("meter-kick");
+    kickMeter->setTooltip (u8 ("Pico del sidechain (el kick), de -48 a 0 dBFS; a la derecha, el máximo. Si no se mueve, el kick no llega al sidechain "
+                               "y no funcionarán el modo Audio, Adaptive, Spectra, RingMod ni Auto. Pulsa para poner a cero el máximo."));
     outMeter = &put<ui::MeterBar> (R (900, 29, 288, 19), "SALIDA", Theme::good);
-    outMeter->setTooltip (u8 ("Pico real de la salida, medido también entre muestras. En rojo si pasa de 0 dBFS. Pulsa para poner a cero el máximo."));
+    outMeter->setComponentID ("meter-out");
+    outMeter->setTooltip (u8 ("Pico real de la salida (true peak, medido también entre muestras), de -48 a 0 dBFS. Amarillo por encima de -6 dB, "
+                              "rojo si pasa de 0 dBFS. Pulsa para poner a cero el máximo."));
 }
 
 void ApeScapeEditor::buildDisplay()
@@ -220,9 +242,13 @@ void ApeScapeEditor::buildDisplay()
     static const char* const viewTips[2] = { "Edita la forma de la etapa elegida, sobre el kick y la salida.",
                                              "Muestra la salida tras las cuatro etapas (verde) y el kick (gris), con guías a 0, -6, -12 y -24 dBFS." };
     for (int v = 0; v < 2; ++v)
+    {
         viewButtons[v] = &button (R (12 + v * 104, y, 100, 24), viewNames[v], viewTips[v], [this, v] { proc.scopeView = v == 1; updateVisibility(); });
+        viewButtons[v]->setComponentID (v == 0 ? "view-envelope" : "view-scope");
+    }
 
     envelope = &put<ui::EnvelopeEditor> (displayArea.withTrimmedTop (30), proc);
+    envelope->setComponentID ("envelope");
     envelope->onEdited = [this] { canvas.repaint(); };
     playhead = &put<ui::Playhead> (juce::Rectangle<int> (0, 0, 1, 1));
 
@@ -236,19 +262,26 @@ void ApeScapeEditor::buildDisplay()
         groups[(size_t) group].push_back (&b);
         return b;
     };
-    tool (64, "Restablecer", "Vuelve a la línea plana. Deshacer la recupera.", [this] { envelope->resetShape(); }, envelopeTools);
+    tool (64, "Restablecer", "Deja la forma Personalizada de esta etapa en una línea plana (sin ducking). Deshacer la recupera.",
+          [this] { envelope->resetShape(); }, envelopeTools).setComponentID ("env-reset");
     redoButton = &tool (62, "Rehacer", "Rehace la última edición deshecha de esta etapa.", [this] { envelope->redo(); }, envelopeTools);
-    undoButton = &tool (66, "Deshacer", "Deshace la última edición de la forma de esta etapa.", [this] { envelope->undo(); }, envelopeTools);
+    undoButton = &tool (66, "Deshacer", "Deshace la última edición de la forma de esta etapa. Cada etapa tiene su propio historial.", [this] { envelope->undo(); }, envelopeTools);
+    redoButton->setComponentID ("env-redo");
+    undoButton->setComponentID ("env-undo");
     auto& snap = tool (60, "Rejilla", "Con la rejilla activa, los puntos nuevos y los que se mueven caen sobre ella. Mayús la desactiva un momento.", {}, envelopeTools);
+    snap.setComponentID ("env-grid");
     snap.setClickingTogglesState (true);
     snap.setToggleState (true, juce::dontSendNotification);
     snap.onClick = [this, &snap] { envelope->snap = snap.getToggleState(); };
 
     // Herramientas del Scope.
     x = displayArea.getRight();
-    tool (26, "+", "Hace la onda más alta (zoom vertical, hasta 32x).", [this] { envelope->zoom = juce::jmin (32.0f, envelope->zoom * 2.0f); }, scopeTools);
-    tool (26, "\xe2\x88\x92", "Hace la onda más baja (zoom vertical, hasta 0,25x).", [this] { envelope->zoom = juce::jmax (0.25f, envelope->zoom * 0.5f); }, scopeTools);
+    tool (26, "+", "Hace la onda más alta (zoom vertical, hasta 32x).", [this] { envelope->zoom = juce::jmin (32.0f, envelope->zoom * 2.0f); }, scopeTools)
+        .setComponentID ("scope-zoom-in");
+    tool (26, "\xe2\x88\x92", "Hace la onda más baja (zoom vertical, hasta 0,25x).", [this] { envelope->zoom = juce::jmax (0.25f, envelope->zoom * 0.5f); }, scopeTools)
+        .setComponentID ("scope-zoom-out");
     auto& span = put<juce::ComboBox> (R (x - 70, y, 70, 24));
+    span.setComponentID ("scope-span");
     x -= 76;
     span.addItemList ({ "1/8", "1/4", "1/2", "1/1", "2/1" }, 1);
     span.setSelectedId (envelope->spanIndex + 1, juce::dontSendNotification);
@@ -257,14 +290,19 @@ void ApeScapeEditor::buildDisplay()
     groups[scopeTools].push_back (&span);
     auto& sum = tool (52, "SUMA", "Muestra el kick y la salida sumados, como se oyen juntos: donde se cancelan, la suma se hunde. Solo cambia el dibujo.", {}, scopeTools);
     sum.setClickingTogglesState (true);
+    sum.setComponentID ("scope-sum");
     sum.onClick = [this, &sum] { envelope->showSum = sum.getToggleState(); };
+
+    addHelpDot (secDisplay, R (12, y, 212, 24), {}, Theme::accent);
 }
 
 void ApeScapeEditor::buildStagePanel()
 {
     put<Panel> (stagePanel, "ETAPAS", Theme::accent);
+    addHelpDot (secStages, stagePanel, "ETAPAS", Theme::accent);
     for (int s = 0; s < ape::numStages; ++s)
-        put<StageButton> (R (stagePanel.getX() + 12 + s * 54, stagePanel.getY() + 32, 50, 42), *this, s);
+        put<StageButton> (R (stagePanel.getX() + 12 + s * 54, stagePanel.getY() + 32, 50, 42), *this, s)
+            .setComponentID ("stage-" + juce::String (s + 1));
 }
 
 void ApeScapeEditor::rebuildStageControls()
@@ -284,13 +322,14 @@ void ApeScapeEditor::rebuildStageControls()
     };
 
     // Mix: deslizador ancho bajo los botones de etapa.
-    auto mix = std::make_unique<juce::Slider> (juce::Slider::LinearHorizontal, juce::Slider::TextBoxRight);
-    mix->setTextBoxStyle (juce::Slider::TextBoxRight, false, 58, 20);
+    auto mix = std::make_unique<juce::Slider> (juce::Slider::LinearHorizontal, juce::Slider::NoTextBox);
+    mix->setTooltip (u8 ("Mix: profundidad de esta etapa, de 0 a 100 %. Con 100 % la forma llega hasta el silencio donde baja del todo; "
+                         "con 50 %, a la mitad del nivel (-6 dB); con 0 % la etapa no hace nada."));
+    mix->setTextBoxStyle (juce::Slider::TextBoxRight, false, 58, 20);      // después del tooltip: la caja del valor lo copia
     mix->setColour (juce::Slider::trackColourId, colour);
     mix->setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
     mix->setColour (juce::Slider::textBoxBackgroundColourId, juce::Colours::transparentBlack);
     mix->setColour (juce::Slider::textBoxTextColourId, Theme::text);
-    mix->setTooltip (u8 ("Mix: cuánto baja esta etapa el bajo, de 0 a 100 %. Con 0 % la etapa no hace nada."));
     struct Attached : juce::Component
     {
         std::unique_ptr<juce::Slider> slider;
@@ -298,23 +337,31 @@ void ApeScapeEditor::rebuildStageControls()
         void resized() override { slider->setBounds (getLocalBounds()); }
     };
     auto holder = std::make_unique<Attached>();
+    holder->setComponentID (stageId (s, "mix"));
     holder->attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (proc.parameters, stageId (s, "mix"), *mix);
     holder->addAndMakeVisible (*mix);
     holder->slider = std::move (mix);
     add (std::move (holder), R (x + 12, y + 84, 270, 28));
 
     add (std::make_unique<ChoiceBox> (proc.parameters, stageId (s, "rate"), u8 ("División"),
-                                      u8 ("Duración del ciclo de esta etapa. P = con puntillo, T = tresillo. En MIDI y Audio es lo que dura cada ducking.")),
+                                      u8 ("Duración del ciclo de esta etapa, en figuras del tempo del DAW (1/4 = una negra). P = con puntillo, T = tresillo. "
+                                          "En MIDI y Audio es lo que dura cada ducking desde el disparo.")),
          R (x + 236, y + 30, 96, 42));
     add (std::make_unique<Knob> (proc.parameters, stageId (s, "pos"), u8 ("Posición"),
-                                 u8 ("Mueve el ducking dentro del ciclo (en ciclos). En MIDI y Audio solo retrasa el comienzo."), colour),
+                                 u8 ("Mueve el ducking dentro del ciclo, de -1 a +1 ciclo (0: empieza en el tiempo; 0,5: a medio ciclo). "
+                                     "En MIDI y Audio solo retrasa el comienzo."), colour),
          R (x + 344, y + 28, 64, 90));
     add (std::make_unique<Knob> (proc.parameters, stageId (s, "curve"), "Curva",
-                                 u8 ("Deforma el tiempo de la forma sin mover sus extremos: hacia la derecha recupera antes, hacia la izquierda más tarde."), colour),
+                                 u8 ("Deforma el tiempo de la forma sin mover sus extremos, de -100 a +100 %: hacia la derecha recupera antes, "
+                                     "hacia la izquierda más tarde. A 0 % la forma queda tal cual."), colour),
          R (x + 412, y + 28, 64, 90));
-    add (std::make_unique<ParamButton> (proc.parameters, stageId (s, "on"), "Activa", u8 ("Enciende o apaga esta etapa."), colour), R (x + 484, y + 44, 54, 26));
+    add (std::make_unique<ParamButton> (proc.parameters, stageId (s, "on"), "Activa",
+                                        u8 ("Enciende o apaga esta etapa (lo mismo que el punto de su botón). Apagada no actúa, pero conserva sus ajustes."), colour),
+         R (x + 484, y + 44, 54, 26));
 
     lastStage = s;
+    if (guide.isRunning())
+        guide.toFront (false);      // los controles nuevos no pueden quedar por encima de la guía abierta
     canvas.repaint();
 }
 
@@ -327,51 +374,63 @@ void ApeScapeEditor::selectStage (int stage)
 void ApeScapeEditor::buildShapePanel()
 {
     put<Panel> (shapePanel, "FORMAS", Theme::accent2);
+    addHelpDot (secShapes, shapePanel, "FORMAS", Theme::accent2);
     const int x = shapePanel.getX() + 9, y = shapePanel.getY() + 30;
     const int columns = 7, width = (shapePanel.getWidth() - 18 - 5 * (columns - 1)) / columns;
     for (int i = 0; i <= ape::factory::count; ++i)
-        put<ui::ShapeTile> (R (x + (i % columns) * (width + 5), y + (i / columns) * 46, width, 42), proc, i);
+        put<ui::ShapeTile> (R (x + (i % columns) * (width + 5), y + (i / columns) * 46, width, 42), proc, i)
+            .setComponentID ("shape-" + juce::String (i));
 
     const int top = shapePanel.getY() + 5, right = shapePanel.getRight() - 9;
-    button (R (right - 86, top, 86, 22), "Mis formas", "Carga una forma guardada en la etapa elegida (como su forma Personalizada), o elimina, importa y exporta formas.", [this] { showShapeMenu(); });
-    button (R (right - 184, top, 92, 22), "Guardar forma", "Guarda la forma de la etapa elegida en tu biblioteca, con un nombre de hasta 48 caracteres.", [this] { saveShape(); });
-    button (R (right - 250, top, 60, 22), "Editar", "Copia la forma de fábrica en Personalizada para poder editarla punto a punto.", [this] { envelope->makeCustom(); });
+    button (R (right - 86, top, 86, 22), "Mis formas", "Carga una forma guardada en la etapa elegida (como su forma Personalizada), o elimina, importa y exporta formas.",
+            [this] { showShapeMenu(); }).setComponentID ("shape-library");
+    button (R (right - 184, top, 92, 22), "Guardar forma", "Guarda la forma de la etapa elegida en tu biblioteca, con un nombre de hasta 48 caracteres.",
+            [this] { saveShape(); }).setComponentID ("shape-save");
+    button (R (right - 250, top, 60, 22), "Editar", "Copia la forma de fábrica de la etapa elegida en su Personalizada para editarla punto a punto. "
+                                                   "La forma de fábrica no cambia.", [this] { envelope->makeCustom(); }).setComponentID ("shape-edit");
 }
 
 void ApeScapeEditor::buildTriggerPanel()
 {
     put<Panel> (triggerPanel, "DISPARO", Theme::good);
+    addHelpDot (secTrigger, triggerPanel, "DISPARO", Theme::good);
     const int x = triggerPanel.getX() + 9, y = triggerPanel.getY() + 30, w = triggerPanel.getWidth() - 18;
     choice (R (x, y, 88, 42), "trigger_mode", "Modo", "Qué dispara el ducking. Sync: el tempo del DAW, sin latencia. MIDI: cada nota que reciba el plugin, sin latencia. "
-                                                    "Audio: cada golpe del sidechain; añade la anticipación como latencia.");
+                                                    "Audio: cada golpe del kick en el sidechain; añade la anticipación como latencia.");
 
-    groups[audioTrigger].push_back (&choice (R (x + 95, y, 88, 42), "det_algo", "Algoritmo", "Clásico: kicks aislados y patrones normales. Complejo: percusión por capas y ataques irregulares. Denso: redobles rápidos."));
-    groups[audioTrigger].push_back (&choice (R (x + 190, y, 88, 42), "det_source", "Escucha", "De dónde toma los golpes el detector: del sidechain o de la propia entrada."));
+    groups[audioTrigger].push_back (&choice (R (x + 95, y, 88, 42), "det_algo", "Algoritmo", "Cómo reconoce los golpes. Clásico: kicks aislados y patrones normales. "
+                                                                                          "Complejo: percusión por capas y ataques irregulares (usa Agrupar). Denso: redobles rápidos."));
+    groups[audioTrigger].push_back (&choice (R (x + 190, y, 88, 42), "det_source", "Escucha", "De dónde toma los golpes el detector: del sidechain (lo normal: el kick enviado desde otra pista) "
+                                                                                           "o de la propia entrada del plugin."));
 
     struct Item { const char* id; const char* label; const char* tip; };
     const Item first[] = {
-        { "det_sens", "Sensib.", "Con qué facilidad un golpe cuenta como kick. Más alto detecta golpes que destacan menos sobre lo que ya sonaba." },
-        { "det_thresh", "Umbral", "Nivel mínimo: por debajo, nada dispara." },
-        { "det_look", "Anticip.", "Anticipación: tiempo que el plugin mira hacia delante para bajar el bajo antes de que llegue el kick. Es la latencia del modo Audio." },
-        { "det_shift", "Desplazar", "Adelanta (-) o retrasa (+) cada ducking respecto al golpe detectado." },
-        { "det_dyn", "Dinámica", "Profundidad según el golpe: con valores altos, un golpe flojo atenúa menos que uno fuerte." } };
+        { "det_sens", "Sensib.", "Sensibilidad, de 0 a 100 %: con qué facilidad un golpe cuenta como kick. Más alto detecta golpes que destacan menos sobre lo que ya sonaba; "
+                                 "demasiado alto dispara con otros sonidos." },
+        { "det_thresh", "Umbral", "Nivel mínimo del golpe, de -80 a 0 dB: por debajo, nada dispara." },
+        { "det_look", "Anticip.", "Anticipación, de 0 a 8 ms: el plugin mira hacia delante para bajar el bajo antes de que llegue el kick. Es la latencia del modo Audio; "
+                                  "con 0 ms el ducking llega un poco tarde." },
+        { "det_shift", "Desplazar", "Adelanta (-) o retrasa (+) cada ducking respecto al golpe detectado, de -4 a +4 ms." },
+        { "det_dyn", "Dinámica", "Profundidad según la fuerza del golpe, de 0 a 100 %. A 0 % todos los golpes atenúan igual; más alto, un golpe flojo atenúa menos que uno fuerte." } };
     const Item second[] = {
-        { "det_hpf", "Paso alto", "Quita los graves de lo que escucha el detector (no del sonido)." },
-        { "det_lpf", "Paso bajo", "Quita los agudos de lo que escucha el detector. A 250 Hz los hats no disparan." },
-        { "det_minint", "Separación", "Tiempo mínimo entre dos disparos." },
-        { "det_group", "Agrupar", "Solo en Complejo: los ataques dentro de esta ventana cuentan como un solo golpe." } };
+        { "det_hpf", "Paso alto", "Filtro paso alto, de 10 Hz a 2 kHz, de lo que escucha el detector (no del sonido). Quita retumbes por debajo del kick." },
+        { "det_lpf", "Paso bajo", "Filtro paso bajo, de 100 Hz a 20 kHz, de lo que escucha el detector (no del sonido). A 250 Hz los hats y las cajas no disparan." },
+        { "det_minint", "Separación", "Tiempo mínimo entre dos disparos, de 2 a 250 ms. Evita dobles disparos con un kick de ataque largo." },
+        { "det_group", "Agrupar", "Solo en Complejo: los ataques dentro de esta ventana (0 a 80 ms) cuentan como un solo golpe." } };
     const int kw = w / 5;
     for (int i = 0; i < 5; ++i)
         groups[audioTrigger].push_back (&knob (R (x + i * kw, y + 48, kw, 86), first[i].id, first[i].label, first[i].tip, Theme::good));
     for (int i = 0; i < 4; ++i)
         groups[audioTrigger].push_back (&knob (R (x + i * kw, y + 140, kw, 86), second[i].id, second[i].label, second[i].tip, Theme::good));
 
-    groups[midiTrigger].push_back (&knob (R (x, y + 48, 78, 96), "midi_vel", "Velocity", "Cuánto reduce la profundidad una nota floja. Con 0 %, todas las notas atenúan igual.", Theme::good));
+    groups[midiTrigger].push_back (&knob (R (x, y + 48, 78, 96), "midi_vel", "Velocity", "Cuánto reduce la profundidad una nota floja, de 0 a 100 %. Con 0 %, todas las notas "
+                                                                                      "atenúan igual; con 100 %, la profundidad sigue a la velocity.", Theme::good));
     auto& hold = put<ParamButton> (R (x + 92, y + 82, 130, 26), proc.parameters, "midi_hold", "Mantener nota",
-                                   u8 ("Mientras la nota esté pulsada, el ducking espera en su punto más bajo y sigue al soltarla."), Theme::good);
+                                   u8 ("Mientras la nota esté pulsada, el ducking espera en su punto más bajo y sigue al soltarla. Apagado, cada nota dispara la forma entera."), Theme::good);
     groups[midiTrigger].push_back (&hold);
 
     hintLabel = &put<juce::Label> (R (x, y + 50, w, 150));
+    hintLabel->setComponentID ("sync-hint");
     hintLabel->setFont (Theme::font (12.5f));
     hintLabel->setColour (juce::Label::textColourId, Theme::dim);
     hintLabel->setJustificationType (juce::Justification::topLeft);
@@ -383,16 +442,21 @@ void ApeScapeEditor::buildTriggerPanel()
 void ApeScapeEditor::buildAlignPanel()
 {
     put<Panel> (alignPanel, u8 ("ALINEACIÓN"), Theme::violet);
+    addHelpDot (secAlign, alignPanel, u8 ("ALINEACIÓN"), Theme::violet);
     const int x = alignPanel.getX() + 9, y = alignPanel.getY() + 30;
-    knob (R (x, y, 64, 92), "align_delay", "Delay", "Retrasa el bajo procesado para que coincida con el kick (0 a 20 ms). No añade latencia al DAW.", Theme::violet);
-    knob (R (x + 66, y, 64, 92), "align_phase", "Fase", "Gira la fase del bajo sin retrasarlo (0 a 360 grados). A 0 no hace nada.", Theme::violet);
+    knob (R (x, y, 64, 92), "align_delay", "Delay", "Retrasa el bajo procesado para que coincida con el kick, de 0 a 20 ms. No añade latencia al DAW.", Theme::violet);
+    knob (R (x + 66, y, 64, 92), "align_phase", "Fase", "Gira la fase del bajo sin retrasarlo, de 0 a 360 grados (180 es parecido a invertir la polaridad). "
+                                                       "A 0 no hace nada.", Theme::violet);
     put<ParamButton> (R (x, y + 100, 40, 26), proc.parameters, "align_invert", u8 ("Ø"),
                       u8 ("Invierte la polaridad del bajo. Pruébalo si el bajo y el kick parecen cancelarse."), Theme::violet);
     put<ParamButton> (R (x + 46, y + 100, 84, 26), proc.parameters, "align_auto", "Auto",
                       u8 ("Con el kick y el bajo sonando, compara los dos una vez (desde el siguiente golpe) y ajusta Delay y polaridad. "
                           "Si no llega ningún kick, no cambia nada."), Theme::violet);
     lamp = &put<ui::CorrelationLamp> (R (x, y + 136, 130, 40));
+    lamp->setComponentID ("correlation");
     autoLabel = &put<juce::Label> (R (x, y + 182, 130, 52));
+    autoLabel->setComponentID ("auto-result");
+    autoLabel->setTooltip (u8 ("Resultado del último Auto: el retraso que puso, si invirtió la polaridad y la coherencia antes → después (de -1 a +1; cuanto más alta, mejor suman)."));
     autoLabel->setFont (Theme::font (11.0f));
     autoLabel->setColour (juce::Label::textColourId, Theme::dim);
     autoLabel->setJustificationType (juce::Justification::topLeft);
@@ -402,6 +466,7 @@ void ApeScapeEditor::buildAlignPanel()
 void ApeScapeEditor::buildInteractionPanel()
 {
     put<Panel> (interactionPanel, u8 ("INTERACCIÓN"), Theme::accent2);
+    addHelpDot (secInteraction, interactionPanel, u8 ("INTERACCIÓN"), Theme::accent2);
     const int x = interactionPanel.getX() + 9, y = interactionPanel.getY() + 30, w = interactionPanel.getWidth() - 18;
     choice (R (x, y, w, 26), "interaction", "", "Tres maneras más de hacer sitio al kick; solo una a la vez. Adaptive mantiene alineados kick y bajo cuando el bajo cambia de nota. "
                                                "Spectra baja el bajo solo en las frecuencias del kick. RingMod modula el bajo con el kick.");
@@ -417,7 +482,7 @@ void ApeScapeEditor::buildInteractionPanel()
                          "RingMod: el kick modula el bajo, muestra a muestra.\n\nLos tres necesitan el kick en el sidechain."), juce::dontSendNotification);
     groups[interactionOff].push_back (&offText);
 
-    groups[adaptiveGroup].push_back (&knob (R (x, y + 36, 76, 96), "adapt_look", "Anticip.", "Cuánto mira Adaptive hacia delante: es su latencia. Con 100 ms es fiable; con menos puede corregir mal "
+    groups[adaptiveGroup].push_back (&knob (R (x, y + 36, 76, 96), "adapt_look", "Anticip.", "Cuánto mira Adaptive hacia delante, de 20 a 200 ms: es su latencia. Con 100 ms es fiable; con menos puede corregir mal "
                                                                                              "si el kick y el bajo no comparten frecuencia.", colour));
     auto& adaptiveText = put<juce::Label> (R (x + 82, y + 40, w - 82, 150));
     adaptiveText.setFont (Theme::font (11.5f));
@@ -429,20 +494,20 @@ void ApeScapeEditor::buildInteractionPanel()
 
     struct Item { const char* id; const char* label; const char* tip; };
     const Item spectra[] = {
-        { "spec_amount", "Cantidad", "Cuánto se corta. A 0 % el bajo queda como está." },
-        { "spec_maxcut", "Corte máx.", "Corte de la banda más fuerte del kick con la cantidad al 100 %." },
-        { "spec_release", "Recuper.", "Tiempo que tarda cada banda en volver cuando el kick se apaga." },
-        { "spec_thresh", "Umbral", "Un kick por debajo de este nivel no actúa." },
-        { "spec_focus", "Foco hasta", "Por encima de esta frecuencia no se corta nada." },
-        { "spec_smooth", "Suavizado", "Reparte el corte entre bandas vecinas: más alto, más ancho y más natural." } };
+        { "spec_amount", "Cantidad", "Cuánto se corta, de 0 a 100 %. A 0 % el bajo queda como está." },
+        { "spec_maxcut", "Corte máx.", "Corte de la banda más fuerte del kick con la cantidad al 100 %, de 6 a 36 dB." },
+        { "spec_release", "Recuper.", "Tiempo que tarda cada banda en volver cuando el kick se apaga, de 10 ms a 1 s." },
+        { "spec_thresh", "Umbral", "Nivel del kick, de -80 a -20 dB, por debajo del cual no se corta nada." },
+        { "spec_focus", "Foco hasta", "Frecuencia máxima del corte, de 60 Hz a 20 kHz: por encima no se corta nada. Bájala para tocar solo los graves." },
+        { "spec_smooth", "Suavizado", "Reparte el corte entre bandas vecinas, de 0 a 100 %: más alto, más ancho y más natural; más bajo, más quirúrgico." } };
     for (int i = 0; i < 6; ++i)
         groups[spectraGroup].push_back (&knob (R (x + (i % 3) * kw, y + 36 + (i / 3) * 98, kw, 92), spectra[i].id, spectra[i].label, spectra[i].tip, colour));
 
     groups[ringGroup].push_back (&choice (R (x, y + 36, w, 42), "ring_type", "Tipo", "Amplitud: el bajo baja con cada semiciclo del kick. Anillo: multiplicación real de las dos señales, más agresiva."));
     const Item ring[] = {
-        { "ring_amount", "Cantidad", "Profundidad de la modulación." },
-        { "ring_smooth", "Suave", "A 0 % el bajo vuelve en cada semiciclo del kick; a 100 % baja de forma continua con su envolvente." },
-        { "ring_sens", "Sensib.", "Cuánto reacciona a un kick flojo." } };
+        { "ring_amount", "Cantidad", "Profundidad de la modulación, de 0 a 100 %. A 0 % no hace nada." },
+        { "ring_smooth", "Suave", "De 0 a 100 %. A 0 % el bajo vuelve en cada semiciclo del kick; a 100 % baja de forma continua con su envolvente." },
+        { "ring_sens", "Sensib.", "Cuánto reacciona a un kick flojo, de 0 a 100 %: más alto, un kick suave modula casi como uno fuerte." } };
     for (int i = 0; i < 3; ++i)
         groups[ringGroup].push_back (&knob (R (x + i * kw, y + 88, kw, 96), ring[i].id, ring[i].label, ring[i].tip, colour));
 }
@@ -450,36 +515,44 @@ void ApeScapeEditor::buildInteractionPanel()
 void ApeScapeEditor::buildMultibandPanel()
 {
     put<Panel> (multibandPanel, "TRUE MULTIBAND", Theme::accent);
+    addHelpDot (secMultiband, multibandPanel, "TRUE MULTIBAND", Theme::accent);
     const int x = multibandPanel.getX() + 9, y = multibandPanel.getY() + 30, w = multibandPanel.getWidth() - 18;
     put<ParamButton> (R (x, y, 92, 26), proc.parameters, "mb_on", "Activar",
                       u8 ("Divide el bajo en tres bandas: la etapa 1 actúa sobre los graves, la 2 sobre los medios, la 3 sobre los agudos y la 4 sobre la suma. Sin latencia."));
     choice (R (x + 100, y, w - 100, 26), "mb_slope", "", "Pendiente de los cruces. Más pendiente, menos se pisan las bandas. A 6 dB/oct la suma es exactamente la entrada; "
                                                         "en las demás el nivel es plano y la fase gira.");
     crossover = &put<ui::CrossoverView> (R (x, y + 34, w, 198), proc);
+    crossover->setComponentID ("crossover");
 }
 
 void ApeScapeEditor::buildOutputPanel()
 {
     put<Panel> (outputPanel, "SALIDA", Theme::good);
+    addHelpDot (secOutput, outputPanel, "SALIDA", Theme::good);
     const int x = outputPanel.getX() + 9, y = outputPanel.getY() + 30, w = outputPanel.getWidth() - 18, half = (w - 6) / 2;
-    choice (R (x, y, half, 42), "duck_target", "Ducking sobre", "A qué parte de la señal se aplica el ducking: todo, solo el centro (Mid) o solo los lados (Side).");
-    choice (R (x + half + 6, y, half, 42), "ceil_mode", "Ceiling", "Último paso: mantiene los picos bajo el techo. Limitador: sin distorsión, con anticipación. "
-                                                                  "Clip suave: redondea. Clip duro: recorta.");
+    choice (R (x, y, half, 42), "duck_target", "Ducking sobre", "A qué parte de la señal se aplica el ducking: todo (Estéreo), solo el centro (Mid) o solo los lados (Side). "
+                                                              "Solo Side deja el bajo central intacto y aparta lo ancho.");
+    choice (R (x + half + 6, y, half, 42), "ceil_mode", "Ceiling", "Último paso: mantiene los picos bajo el techo. Limitador: sin distorsión, con anticipación (latencia). "
+                                                                  "Clip suave: redondea los picos. Clip duro: los recorta. Apagado: no toca nada.");
     const auto colour = Theme::good;
     const int kw = w / 4;
-    knob (R (x, y + 48, kw, 86), "mix", "Mezcla", "Mezcla entre la señal original (alineada en el tiempo) y la procesada.", colour);
-    knob (R (x + kw, y + 48, kw, 86), "out_gain", "Nivel", "Nivel de salida, antes del Ceiling.", colour);
+    knob (R (x, y + 48, kw, 86), "mix", "Mezcla", "Mezcla entre la señal original (alineada en el tiempo) y la procesada, de 0 a 100 %. "
+                                                  "0 %: solo la original; 100 %: solo la procesada. Por debajo de 100 % el ducking es más sutil (compresión en paralelo).", colour);
+    knob (R (x + kw, y + 48, kw, 86), "out_gain", "Nivel", "Nivel de salida, de -24 a +12 dB, antes del Ceiling.", colour);
     knob (R (x + 2 * kw, y + 48, kw, 86), "width", "Anchura", "Anchura estéreo: 0 % es mono, 100 % no cambia nada, 200 % duplica los lados.", colour);
-    knob (R (x + 3 * kw, y + 48, kw, 86), "mono_hz", "Mono hasta", "Frecuencia por debajo de la cual el Mono Maker pliega los graves al centro.", colour);
+    knob (R (x + 3 * kw, y + 48, kw, 86), "mono_hz", "Mono hasta", "Frecuencia, de 20 a 300 Hz, por debajo de la cual el Mono Maker pliega los graves al centro. "
+                                                                  "Solo actúa con Mono Maker encendido.", colour);
 
     put<ParamButton> (R (x, y + 140, half, 26), proc.parameters, "mono_on", "Mono Maker",
                       u8 ("Convierte en mono lo que hay por debajo de la frecuencia elegida. La suma a mono no cambia y lo de arriba conserva su anchura."), colour);
     choice (R (x + half + 6, y + 140, half, 26), "mono_slope", "", "Pendiente del Mono Maker: más pendiente, más completo el plegado por debajo del corte.");
 
-    groups[ceilingOn].push_back (&knob (R (x, y + 172, kw, 62), "ceil_level", "Techo", "Nivel máximo de salida.", colour));
-    groups[limiterGroup].push_back (&knob (R (x + kw, y + 172, kw, 62), "ceil_look", "Anticip.", "Anticipación del limitador: es su latencia. Con 0 ms no añade latencia pero distorsiona más.", colour));
-    groups[limiterGroup].push_back (&knob (R (x + 2 * kw, y + 172, kw, 62), "ceil_release", "Recuper.", "Tiempo que tarda el limitador en devolver la ganancia.", colour));
-    groups[softGroup].push_back (&knob (R (x + kw, y + 172, kw, 62), "ceil_soft", "Suavidad", "Cuánto antes del techo empieza a redondear el clip suave.", colour));
+    groups[ceilingOn].push_back (&knob (R (x, y + 172, kw, 62), "ceil_level", "Techo", "Nivel máximo de salida, de -12 a 0 dBFS.", colour));
+    groups[limiterGroup].push_back (&knob (R (x + kw, y + 172, kw, 62), "ceil_look", "Anticip.", "Anticipación del limitador, de 0 a 5 ms: es su latencia. Con 0 ms no añade latencia pero distorsiona más.", colour));
+    groups[limiterGroup].push_back (&knob (R (x + 2 * kw, y + 172, kw, 62), "ceil_release", "Recuper.", "Tiempo que tarda el limitador en devolver la ganancia, de 10 a 500 ms. "
+                                                                                                         "Corto: más volumen y más bombeo; largo: más transparente.", colour));
+    groups[softGroup].push_back (&knob (R (x + kw, y + 172, kw, 62), "ceil_soft", "Suavidad", "Cuánto antes del techo empieza a redondear el clip suave, de 0 a 100 %: "
+                                                                                             "más alto, curva más gradual y menos armónicos bruscos.", colour));
     auto& os = put<ParamButton> (R (x + 2 * kw + 4, y + 190, w - 2 * kw - 4, 26), proc.parameters, "ceil_os", "Calidad x4",
                                  u8 ("Sobremuestreo x4 de los clips: mucho menos aliasing a cambio de 32 muestras de latencia y algo más de CPU. La salida queda 0,6 dB bajo el techo."), colour);
     groups[clipGroup].push_back (&os);

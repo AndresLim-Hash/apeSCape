@@ -77,17 +77,71 @@ void set (ApeScapeProcessor& p, const char* id, float value)
         param->setValueNotifyingHost (param->convertTo0to1 (value));
 }
 
-void listUntipped (juce::Component& root, juce::StringArray& missing)
+bool showing (juce::Component& c, juce::Component& root)
 {
-    for (auto* c : root.getChildren())
+    for (auto* p = &c; p != nullptr && p != &root; p = p->getParentComponent())
+        if (! p->isVisible())
+            return false;
+    return true;
+}
+
+// Todo lo que se puede tocar y no tiene explicación: mandos, listas, botones, la caja del valor de cada
+// mando (lo que el ratón tiene debajo al apuntar al número) y las vistas propias (medidores, visor...).
+void listUntipped (juce::Component& root, juce::Component& c, juce::StringArray& missing, const juce::Component* skip)
+{
+    for (auto* child : c.getChildren())
     {
-        const bool control = dynamic_cast<juce::Slider*> (c) != nullptr || dynamic_cast<juce::ComboBox*> (c) != nullptr || dynamic_cast<juce::Button*> (c) != nullptr;
-        if (control && c->isVisible())
-            if (auto* tip = dynamic_cast<juce::TooltipClient*> (c))
-                if (tip->getTooltip().isEmpty())
-                    missing.add (c->getName().isNotEmpty() ? c->getName() : juce::String (typeid (*c).name()));
-        listUntipped (*c, missing);
+        if (child == skip || ! showing (*child, root))
+            continue;
+        const bool control = dynamic_cast<juce::Slider*> (child) != nullptr || dynamic_cast<juce::ComboBox*> (child) != nullptr
+                             || dynamic_cast<juce::Button*> (child) != nullptr || dynamic_cast<ui::MeterBar*> (child) != nullptr
+                             || dynamic_cast<ui::CrossoverView*> (child) != nullptr || dynamic_cast<ui::CorrelationLamp*> (child) != nullptr
+                             || dynamic_cast<ui::EnvelopeEditor*> (child) != nullptr
+                             || (dynamic_cast<juce::Label*> (child) != nullptr && dynamic_cast<juce::Slider*> (&c) != nullptr);
+        if (control)
+            if (auto* tip = dynamic_cast<juce::TooltipClient*> (child))
+                if (tip->getTooltip().trim().isEmpty())
+                    missing.add (child->getComponentID().isNotEmpty() ? child->getComponentID()
+                                 : child->getName().isNotEmpty() ? child->getName() : juce::String (typeid (*child).name()));
+        listUntipped (root, *child, missing, skip);
     }
+}
+
+std::vector<float> allValues (ApeScapeProcessor& p)
+{
+    std::vector<float> values;
+    for (auto* param : p.getParameters())
+        values.push_back (param->getValue());
+    return values;
+}
+
+// Recorre todos los pasos de la guía abierta: cada uno que señala algo tiene que encontrarlo en pantalla, y el
+// bocadillo tiene que caber en la ventana sin tapar lo que explica. Devuelve los problemas, o nada.
+juce::String walkGuide (ApeScapeEditor& editor, const juce::String& what)
+{
+    auto& guide = editor.getGuide();
+    juce::StringArray problems;
+    const auto inside = editor.getCanvas().getLocalBounds();
+    for (int i = 0; i < guide.stepCount(); ++i)
+    {
+        guide.showStep (i);
+        const auto& step = guide.step (i);
+        const auto label = what + " " + juce::String (i + 1) + " (" + step.title + ")";
+        if (step.title.isEmpty() || step.text.length() < 30)
+            problems.add (label + ": sin texto");
+        if (step.target && guide.targetArea().isEmpty())
+            problems.add (label + ": su control no se ve");
+        const auto bubble = guide.bubbleArea();
+        if (! inside.toFloat().contains (bubble))
+            problems.add (label + ": el bocadillo se sale");
+        if (! guide.spotArea().isEmpty() && bubble.intersects (guide.spotArea()))
+            problems.add (label + ": el bocadillo tapa el control");
+        // Visto en la ventana real (escalada): el bocadillo también dentro.
+        const auto onScreen = editor.getLocalArea (&guide, bubble.getSmallestIntegerContainer());
+        if (! editor.getLocalBounds().expanded (2).contains (onScreen))
+            problems.add (label + ": fuera de la ventana escalada");
+    }
+    return problems.joinIntoString ("; ");
 }
 }
 
@@ -106,19 +160,238 @@ int main (int argc, char* argv[])
     processor.prepareToPlay (48000.0, 512);
     play (processor, head, 6.0);
 
+    check (! processor.tourShown, "una instancia nueva no ha visto el tour");
+    const bool tourNever = ApeScapeEditor::tourDisabledEverywhere();
     std::unique_ptr<juce::AudioProcessorEditor> editor (processor.createEditor());
+    auto& ape = *dynamic_cast<ApeScapeEditor*> (editor.get());
+    auto& guide = ape.getGuide();
     editor->setVisible (true);
     editor->addToDesktop (0);
     check (editor->getWidth() == ApeScapeEditor::baseWidth && editor->getHeight() == ApeScapeEditor::baseHeight, "tamaño inicial",
            juce::String (editor->getWidth()) + " x " + juce::String (editor->getHeight()));
+
+    // 0. Ayuda. El tour se abre solo en la primera apertura de una instancia nueva.
+    const auto valuesBefore = allValues (processor);
+    wait (700);
+    if (tourNever)
+        std::printf ("[AVISO] en este ordenador está marcado \"no volver a abrir el tour solo\": no se comprueba la apertura automática\n");
+    else
+    {
+        check (guide.isRunning() && guide.tourName() == "Tour de apeSCape", "el tour se abre solo la primera vez");
+        check (guide.dontShowButton().isVisible(), "el tour automático ofrece no volver a abrirse solo");
+    }
+    if (! guide.isRunning())
+        ape.startTour();
+    check (processor.tourShown, "abrir el tour lo marca como visto en la instancia");
+    check (guide.stepCount() == 13, "el tour tiene 13 pasos", juce::String (guide.stepCount()));
+    guide.showStep (1);
+    snapshot (*editor, folder, "0_tour");
+    const auto tourProblems = walkGuide (ape, "tour");
+    check (tourProblems.isEmpty(), "cada paso del tour encuentra su control y su bocadillo cabe sin taparlo", tourProblems);
+
+    // Adelante, atrás, progreso y cierre.
+    guide.showStep (0);
+    check (! guide.backButton().isEnabled(), "en el primer paso no se puede ir atrás");
+    guide.nextButton().triggerClick();
+    wait (50);
+    check (guide.currentStep() == 1 && guide.backButton().isEnabled(), "Siguiente avanza un paso");
+    guide.backButton().triggerClick();
+    wait (50);
+    check (guide.currentStep() == 0, "Anterior vuelve atrás");
+    guide.keyPressed (juce::KeyPress (juce::KeyPress::rightKey));
+    check (guide.currentStep() == 1, "la flecha derecha avanza");
+    guide.showStep (guide.stepCount() - 1);
+    check (guide.nextButton().getButtonText() == "Terminar", "el último paso ofrece Terminar");
+    guide.nextButton().triggerClick();
+    wait (50);
+    check (! guide.isRunning(), "Terminar cierra el tour");
+    ape.startTour();
+    check (guide.isRunning() && guide.currentStep() == 0 && ! guide.dontShowButton().isVisible(),
+           "el tour se puede repetir desde la ayuda (desde el principio y sin la casilla de no volver a mostrar)");
+    guide.keyPressed (juce::KeyPress (juce::KeyPress::escapeKey));
+    check (! guide.isRunning(), "Esc cierra el tour");
+
+    // Una guía por sección, con su "?" visible y explicado, en todos los modos que cambian lo que se ve.
+    {
+        juce::StringArray dotProblems;
+        for (int s = 0; s < ApeScapeEditor::numSections; ++s)
+        {
+            auto* dot = ape.getHelpDot (s);
+            if (dot == nullptr || ! dot->isShowing() || dot->getTooltip().isEmpty())
+                dotProblems.add (ApeScapeEditor::sectionName (s));
+        }
+        check (dotProblems.isEmpty(), "cada sección tiene su ? visible y con explicación", dotProblems.joinIntoString (", "));
+
+        // Un "?" no tapa ningún control.
+        juce::StringArray overlaps;
+        for (int s = 1; s < ApeScapeEditor::numSections; ++s)
+            for (auto* c : ape.getCanvas().getChildren())
+                if (c != ape.getHelpDot (s) && c != &guide && c->isVisible() && dynamic_cast<Panel*> (c) == nullptr
+                    && c->getBounds().intersects (ape.getHelpDot (s)->getBounds()))
+                    overlaps.add (ApeScapeEditor::sectionName (s) + " / " + c->getComponentID());
+        check (overlaps.isEmpty(), "los ? no tapan ningún control", overlaps.joinIntoString (", "));
+
+        juce::StringArray guideProblems;
+        int guides = 0;
+        const auto all = [&] (const juce::String& setting)
+        {
+            for (int s = 0; s < ApeScapeEditor::numSections; ++s)
+            {
+                if (s == 0)
+                    ape.startSectionGuide (s);          // el ? de la cabecera abre un menú; su guía está en él
+                else
+                    ape.getHelpDot (s)->triggerClick();
+                wait (20);
+                if (! guide.isRunning() || guide.stepCount() < 2)
+                    guideProblems.add (setting + " " + ApeScapeEditor::sectionName (s) + ": no se abre o tiene menos de 2 pasos");
+                if (const auto p = walkGuide (ape, setting + " " + ApeScapeEditor::sectionName (s)); p.isNotEmpty())
+                    guideProblems.add (p);
+                ++guides;
+                if (s > 0)
+                {
+                    ape.getHelpDot (s)->triggerClick();     // el mismo "?" la cierra
+                    wait (20);
+                    if (guide.isRunning())
+                        guideProblems.add (setting + " " + ApeScapeEditor::sectionName (s) + ": su ? no la cierra");
+                }
+                guide.stop();
+            }
+        };
+        for (int mode = 0; mode < 3; ++mode)
+            for (int interaction = 0; interaction < 4; ++interaction)
+            {
+                set (processor, "trigger_mode", (float) mode);
+                set (processor, "interaction", (float) interaction);
+                set (processor, "ceil_mode", (float) ((mode + interaction) % 4));
+                processor.scopeView = interaction == 3;
+                processor.selectedStage = (mode + interaction) % 4;
+                wait (80);
+                all ("disparo " + juce::String (mode) + ", interacción " + juce::String (interaction) + ", ceiling " + juce::String ((mode + interaction) % 4)
+                     + (processor.scopeView ? ", scope" : "") + ":");
+            }
+        check (guideProblems.isEmpty(), "las " + juce::String (guides) + " guías de sección (9 secciones en 12 combinaciones de modos) encuentran cada control",
+               guideProblems.joinIntoString ("; "));
+
+        set (processor, "trigger_mode", 2.0f);
+        set (processor, "interaction", 2.0f);
+        processor.scopeView = false;
+        processor.selectedStage = 0;
+        wait (80);
+        ape.startSectionGuide (ApeScapeEditor::secTrigger);
+        guide.showStep (2);
+        snapshot (*editor, folder, "0_guia_disparo_audio");
+        guide.stop();
+    }
+
+    // A otras escalas el tour sigue a sus controles y cabe en la ventana.
+    for (const int percent : { 50, 75, 150, 200 })
+    {
+        editor->setSize (ApeScapeEditor::baseWidth * percent / 100, ApeScapeEditor::baseHeight * percent / 100);
+        wait (50);
+        ape.startTour();
+        const auto p = walkGuide (ape, juce::String (percent) + " %");
+        check (p.isEmpty(), "tour al " + juce::String (percent) + " %: cada paso cabe y señala su control", p);
+        if (percent == 75)
+        {
+            guide.showStep (4);
+            snapshot (*editor, folder, "0_tour_75");
+        }
+        guide.stop();
+    }
+    editor->setSize (ApeScapeEditor::baseWidth, ApeScapeEditor::baseHeight);
+    wait (50);
+
+    // La ayuda no toca el sonido: tras abrir y recorrer todo, los parámetros que no cambió la prueba siguen igual.
+    {
+        set (processor, "trigger_mode", 0.0f);
+        set (processor, "interaction", 0.0f);
+        set (processor, "ceil_mode", 0.0f);
+        wait (50);
+        const auto valuesAfter = allValues (processor);
+        juce::String changed;
+        for (size_t i = 0; i < valuesAfter.size(); ++i)
+            if (std::abs (valuesAfter[i] - valuesBefore[i]) > 1.0e-6f)
+                changed << processor.getParameters()[(int) i]->getName (40) << " ";
+        check (changed.isEmpty(), "abrir y recorrer el tour y las guías no cambia ningún parámetro", changed);
+    }
+
+    // Con la guía abierta el audio sigue: procesar mientras está abierta no cambia nada respecto a no tenerla.
+    {
+        ape.startSectionGuide (ApeScapeEditor::secStages);
+        play (processor, head, 0.5);
+        check (guide.isRunning(), "la guía sigue abierta mientras suena el audio");
+        guide.stop();
+    }
+
+    // El tour visto es de la instancia: se guarda con el proyecto y no se repite.
+    {
+        juce::MemoryBlock saved;
+        processor.getStateInformation (saved);
+        auto restoredOwner = std::make_unique<ApeScapeProcessor>();
+        auto& restored = *restoredOwner;
+        restored.setStateInformation (saved.getData(), (int) saved.getSize());
+        check (restored.tourShown, "guardar y abrir el proyecto conserva que el tour ya se vio");
+
+        auto freshOwner = std::make_unique<ApeScapeProcessor>();
+        auto& fresh = *freshOwner;
+        juce::MemoryBlock freshState;
+        fresh.getStateInformation (freshState);
+        auto duplicateOwner = std::make_unique<ApeScapeProcessor>();
+        auto& duplicate = *duplicateOwner;
+        duplicate.setStateInformation (freshState.getData(), (int) freshState.getSize());
+        check (! duplicate.tourShown, "una instancia que aún no lo ha visto lo sigue sin ver al guardarse y abrirse");
+
+        auto oldState = juce::ValueTree::fromXml (*juce::AudioProcessor::getXmlFromBinary (freshState.getData(), (int) freshState.getSize()));
+        oldState.removeProperty ("tourShown", nullptr);
+        juce::MemoryBlock oldBlock;
+        juce::AudioProcessor::copyXmlToBinary (*oldState.createXml(), oldBlock);
+        auto oldOwner = std::make_unique<ApeScapeProcessor>();
+        auto& old = *oldOwner;
+        old.setStateInformation (oldBlock.getData(), (int) oldBlock.getSize());
+        check (old.tourShown, "un proyecto de antes de la ayuda no abre el tour (no es una instancia nueva)");
+
+        processor.loadFactoryPreset (3);
+        processor.switchAb (1);
+        processor.switchAb (0);
+        processor.resetToDefaults();
+        check (processor.tourShown, "presets, A/B e INIT no vuelven a mostrar el tour");
+
+        std::unique_ptr<juce::AudioProcessorEditor> second (restored.createEditor());
+        second->setVisible (true);
+        second->addToDesktop (0);
+        wait (700);
+        check (! dynamic_cast<ApeScapeEditor*> (second.get())->getGuide().isRunning(), "al volver a abrir la ventana el tour no se repite");
+        second.reset();
+    }
 
     // 1. Estado inicial: Sync, etapa 1 con la forma Clásica.
     play (processor, head, 0.3);
     snapshot (*editor, folder, "1_inicio");
 
     juce::StringArray missing;
-    listUntipped (*editor, missing);
-    check (missing.isEmpty(), "todos los controles visibles tienen explicación", missing.joinIntoString (", "));
+    listUntipped (*editor, *editor, missing, &guide);
+    check (missing.isEmpty(), "todos los controles visibles tienen explicación (también el número de cada mando)", missing.joinIntoString (", "));
+    {
+        // Y en los otros modos, con sus controles propios.
+        juce::StringArray missingModes;
+        for (int mode = 1; mode < 3; ++mode)
+            for (int other = 1; other < 4; ++other)
+            {
+                set (processor, "trigger_mode", (float) mode);
+                set (processor, "interaction", (float) other);
+                set (processor, "ceil_mode", (float) other);
+                processor.scopeView = other == 2;
+                wait (80);
+                listUntipped (*editor, *editor, missingModes, &guide);
+            }
+        missingModes.removeDuplicates (false);
+        check (missingModes.isEmpty(), "en todos los modos, todos los controles tienen explicación", missingModes.joinIntoString (", "));
+        set (processor, "trigger_mode", 0.0f);
+        set (processor, "interaction", 0.0f);
+        set (processor, "ceil_mode", 0.0f);
+        processor.scopeView = false;
+        wait (80);
+    }
 
     // 2. Forma personalizada en la etapa 2, con la etapa 1 de fondo.
     processor.setCustomShape (1, ape::Shape ({ { 0.0f, 1.0f, 0.0f }, { 0.125f, 0.25f, 0.5f }, { 0.375f, 0.9f, 0.0f }, { 0.5f, 0.45f, -0.4f }, { 0.8125f, 1.0f, 0.0f }, { 1.0f, 1.0f, 0.0f } }));

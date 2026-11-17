@@ -592,8 +592,27 @@ public:
     ShapeTile (ApeScapeProcessor& processor, int shapeIndex)
         : juce::Button ({}), proc (processor), index (shapeIndex)
     {
-        setTooltip (index >= ape::customShapeIndex ? Theme::u8 ("Personalizada: tu propia forma, punto a punto. Cada etapa guarda la suya.")
-                                                   : Theme::u8 (ape::factory::name (index)));
+        setTooltip (description (index) + Theme::u8 (" Pulsa para asignarla a la etapa elegida."));
+    }
+
+    /** Qué hace cada forma, para su tooltip (alto = el bajo suena entero; abajo = silencio). */
+    static juce::String description (int index)
+    {
+        static const char* const texts[ape::factory::count] = {
+            "Clásica: cae de golpe con el kick y vuelve con una curva hacia el 40 % del ciclo. El bombeo de siempre.",
+            "Ceñida: como la Clásica, pero vuelve antes (hacia el 30 % del ciclo). Hueco corto que deja respirar al bajo.",
+            "Suelta: vuelve tarde, hacia dos tercios del ciclo. Bombeo largo y muy marcado.",
+            "Larga: vuelve despacio durante casi todo el ciclo; el bajo apenas llega arriba antes del golpe siguiente.",
+            "Muro: silencio completo durante el primer cuarto del ciclo y vuelta rápida. Un hueco exacto para el kick.",
+            "Golpe: hueco muy breve (hasta el 13 % del ciclo). Solo aparta el ataque del kick y deja la cola del bajo.",
+            "Suave: baja y sube sin aristas, sin un corte instantáneo. Para bajos sostenidos, sin clics.",
+            "Doble: dos huecos por ciclo, el segundo a medio ciclo y menos profundo (baja al 40 %).",
+            "Corte de cola: deja pasar la primera mitad del ciclo y silencia la segunda, hasta el golpe siguiente.",
+            "Fundido: mantiene el bajo y lo funde hasta el silencio hacia el final del ciclo.",
+            "Oleada: silencio en la primera mitad, el bajo crece hasta el 80 % del ciclo y vuelve a caer. Para efectos y transiciones.",
+            "Puerta: el bajo solo suena en la segunda mitad del ciclo, como una puerta rítmica (gate) de un paso." };
+        return index >= ape::customShapeIndex ? Theme::u8 ("Personalizada: tu propia forma, punto a punto en el editor de arriba. Cada etapa guarda la suya.")
+                                              : Theme::u8 (texts[juce::jlimit (0, ape::factory::count - 1, index)]);
     }
 
     void paintButton (juce::Graphics& g, bool highlighted, bool) override

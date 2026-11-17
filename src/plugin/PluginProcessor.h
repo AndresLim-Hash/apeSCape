@@ -84,6 +84,12 @@ public:
     bool scopeView = false;
     juce::String presetName;
 
+    /** El tour de bienvenida es de la instancia: se abre solo la primera vez que se abre la ventana de una
+        instancia nueva y ya nunca más en ella (presets, A/B, cerrar y abrir la ventana, guardar y reabrir el
+        proyecto, duplicar la pista). Se guarda con el proyecto, no en los presets. Un proyecto anterior a la
+        ayuda cuenta como ya visto: no es una instancia nueva. */
+    std::atomic<bool> tourShown { false };
+
     /** Aviso a la interfaz de que el estado ha cambiado entero (preset, A/B, carga de proyecto). */
     std::function<void()> onStateReplaced;
 
