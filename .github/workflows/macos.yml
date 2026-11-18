@@ -1,6 +1,6 @@
 # Compila apeSCape para macOS en los Mac de GitHub con build_mac.sh (universal Apple Silicon + Intel, VST3, AU y
 # CLAP, pruebas, auval y .pkg), instala el .pkg como lo haría un usuario y comprueba lo instalado.
-# El .pkg se descarga desde la página de la ejecución (Artifacts).
+# El .dmg y el .pkg se publican como Release del repositorio.
 name: macOS
 
 on:
@@ -26,10 +26,13 @@ jobs:
           chmod +x build_mac.sh
           ./build_mac.sh
 
-      - name: Instalar el .pkg como un usuario y comprobar
+      - name: Instalar desde el .dmg como un usuario y comprobar
         run: |
-          PKG=$(ls dist/apeSCape-*-macOS.pkg)
-          sudo installer -pkg "$PKG" -target / -verboseR
+          DMG=$(ls dist/apeSCape-*-macOS.dmg)
+          hdiutil attach -nobrowse -mountpoint /tmp/apedmg "$DMG"
+          ls -la /tmp/apedmg
+          sudo installer -pkg "/tmp/apedmg/Instalar apeSCape.pkg" -target / -verboseR
+          hdiutil detach /tmp/apedmg
           ls -la /Library/Audio/Plug-Ins/VST3/Blackpanda /Library/Audio/Plug-Ins/CLAP/Blackpanda /Applications/Blackpanda/apeSCape
           ls -la /Library/Audio/Plug-Ins/Components | grep -i apescape
           codesign --verify --deep --strict /Library/Audio/Plug-Ins/VST3/Blackpanda/apeSCape.vst3 \
@@ -41,13 +44,14 @@ jobs:
 
       # La cuota de Artifacts de la cuenta está llena (compilaciones de otros proyectos): el .pkg se publica como
       # Release del repositorio (privada, como el repositorio), que no cuenta para esa cuota.
-      - name: Publicar el .pkg como Release
+      - name: Publicar el .dmg y el .pkg como Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           PKG=$(ls dist/apeSCape-*-macOS.pkg)
+          DMG=$(ls dist/apeSCape-*-macOS.dmg)
           VERSION=$(sed -n 's/^project(apeSCape VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
           TAG="mac-$VERSION-${GITHUB_SHA::7}"
-          gh release create "$TAG" "$PKG" --target "$GITHUB_SHA" --prerelease \
+          gh release create "$TAG" "$DMG" "$PKG" --target "$GITHUB_SHA" --prerelease \
              --title "apeSCape $VERSION para macOS (${GITHUB_SHA::7})" \
-             --notes "Instalador .pkg universal (Apple Silicon + Intel, macOS 11+): VST3, AU y CLAP. Sin firmar por Apple: la primera vez, clic derecho > Abrir."
+             --notes "Imagen de disco (.dmg) con el instalador .pkg universal (Apple Silicon + Intel, macOS 11+: VST3, AU y CLAP), el LÉEME y el manual. Sin firmar por Apple: la primera vez, clic derecho sobre el .pkg > Abrir."

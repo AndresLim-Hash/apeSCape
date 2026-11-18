@@ -1,0 +1,23 @@
+APESCAPE @VERSION@ para Mac (Blackpanda)
+Sidechain multietapa. Funciona en Mac con Apple Silicon (M1, M2, M3...) y en Mac Intel, con macOS 11 o posterior.
+
+INSTALAR
+1. Cierra tu DAW.
+2. Haz doble clic en "Instalar apeSCape.pkg" y sigue el asistente (te pedirá la contraseña del Mac).
+   En "Personalizar" puedes elegir qué formatos instalar.
+   Si macOS dice que no puede abrirlo porque es de un desarrollador no identificado:
+   - Haz clic derecho sobre "Instalar apeSCape.pkg", elige "Abrir" y luego "Abrir" otra vez.
+   - En macOS 15 o posterior: Ajustes del Sistema > Privacidad y seguridad > "Abrir igualmente".
+3. Abre tu DAW y vuelve a escanear los plugins (en Ableton Live: Ajustes > Plug-Ins > "Volver a escanear").
+
+Dónde se instala (para todos los usuarios del Mac):
+  VST3: /Library/Audio/Plug-Ins/VST3/Blackpanda/apeSCape.vst3
+  AU:   /Library/Audio/Plug-Ins/Components/apeSCape.component
+  CLAP: /Library/Audio/Plug-Ins/CLAP/Blackpanda/apeSCape.clap
+  Manual y desinstalador: /Applications/Blackpanda/apeSCape
+
+DESINSTALAR
+Doble clic en /Applications/Blackpanda/apeSCape/"Desinstalar apeSCape.command".
+Tus presets (Documentos/Blackpanda/apeSCape) no se borran.
+
+El manual (Manual-apeSCape.pdf) también está en este disco.

@@ -231,7 +231,27 @@ productbuild --distribution "$STAGE/distribution.xml" --package-path "$STAGE/com
 say "Contenido del instalador"
 pkgutil --payload-files "$OUT" | grep -E "\.(vst3|component|clap|pdf|command)$" || fail "el instalador no contiene lo esperado"
 
+# --- Imagen de disco (.dmg) con el instalador, el LÉEME y el manual --------------------------------------------
+say "Creando la imagen de disco"
+DMG="dist/apeSCape-$VERSION-macOS.dmg"
+DMGDIR="$BUILD/dmg"
+rm -rf "$DMGDIR" "$DMG"
+mkdir -p "$DMGDIR"
+cp "$OUT" "$DMGDIR/Instalar apeSCape.pkg"
+sed "s/@VERSION@/$VERSION/" tools/mac/LEEME.txt > "$DMGDIR/LÉEME.txt"
+cp docs/manual/Manual-apeSCape.pdf "$DMGDIR/"
+hdiutil create -volname "apeSCape $VERSION" -srcfolder "$DMGDIR" -fs HFS+ -format UDZO -ov "$DMG" >/dev/null
+hdiutil verify "$DMG" >/dev/null 2>&1 || fail "la imagen de disco no pasa hdiutil verify"
+# Se monta una vez para ver que dentro está todo y que el .pkg es idéntico al original.
+MNT=$(mktemp -d)
+hdiutil attach -nobrowse -readonly -mountpoint "$MNT" "$DMG" >/dev/null
+ls -la "$MNT"
+cmp -s "$OUT" "$MNT/Instalar apeSCape.pkg" && PKG_SAME=1 || PKG_SAME=0
+hdiutil detach "$MNT" >/dev/null
+[ "$PKG_SAME" = 1 ] || fail "el .pkg dentro del .dmg no es igual al original"
+
 say "Listo"
 echo "Instalador: $OUT ($(du -h "$OUT" | cut -f1))"
+echo "Imagen de disco: $DMG ($(du -h "$DMG" | cut -f1))"
 echo "No está firmado ni notarizado: la primera vez, clic derecho sobre el .pkg > Abrir > Abrir."
 echo "Capturas de la interfaz en este Mac: $BUILD/capturas"
