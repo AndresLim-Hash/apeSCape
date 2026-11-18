@@ -1,0 +1,3 @@
+# Los scripts de macOS tienen que llegar al Mac con fin de línea LF, o bash no los ejecuta.
+*.sh text eol=lf
+*.command text eol=lf
