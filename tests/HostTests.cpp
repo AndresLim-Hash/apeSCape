@@ -285,6 +285,10 @@ void testLatency()
                 for (int s = 0; s < 4; ++s)
                     setParam (rig.p, ("s" + juce::String (s + 1) + "_on").toRawUTF8(), 0.0f);
                 pump (200);                                  // el temporizador declara la latencia
+                // En una máquina cargada (los Mac compartidos de GitHub) el temporizador puede tardar más: se le da
+                // hasta 3 s. Todos los casos menos Sync tienen latencia, así que 0 es que aún no ha llegado.
+                for (int waited = 0; c.params.size() > 0 && rig.p.getLatencySamples() == 0 && waited < 3000; waited += 50)
+                    pump (50);
                 const int declared = rig.p.getLatencySamples();
 
                 rig.impulseOnly = true;
