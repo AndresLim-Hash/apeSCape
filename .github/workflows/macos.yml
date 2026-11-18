@@ -1,0 +1,46 @@
+# Compila apeSCape para macOS en los Mac de GitHub con build_mac.sh (universal Apple Silicon + Intel, VST3, AU y
+# CLAP, pruebas, auval y .pkg), instala el .pkg como lo haría un usuario y comprueba lo instalado.
+# El .pkg se descarga desde la página de la ejecución (Artifacts).
+name: macOS
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-15-intel      # en Reanima los Mac Apple Silicon de GitHub se quedaban en cola; el binario es universal igualmente
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Compilar, probar y empaquetar
+        run: |
+          chmod +x build_mac.sh
+          ./build_mac.sh
+
+      - name: Instalar el .pkg como un usuario y comprobar
+        run: |
+          PKG=$(ls dist/apeSCape-*-macOS.pkg)
+          sudo installer -pkg "$PKG" -target / -verboseR
+          ls -la /Library/Audio/Plug-Ins/VST3/Blackpanda /Library/Audio/Plug-Ins/CLAP/Blackpanda /Applications/Blackpanda/apeSCape
+          ls -la /Library/Audio/Plug-Ins/Components | grep -i apescape
+          codesign --verify --deep --strict /Library/Audio/Plug-Ins/VST3/Blackpanda/apeSCape.vst3 \
+              /Library/Audio/Plug-Ins/Components/apeSCape.component /Library/Audio/Plug-Ins/CLAP/Blackpanda/apeSCape.clap && echo "firmas OK"
+          lipo -info /Library/Audio/Plug-Ins/VST3/Blackpanda/apeSCape.vst3/Contents/MacOS/apeSCape
+          killall -9 AudioComponentRegistrar 2>/dev/null || true
+          sleep 2
+          auval -v aumf Apsc Bpnd | tail -3
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: resultados-pruebas
+          path: build_mac/resultados
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apeSCape-macOS-pkg
+          path: dist/apeSCape-*-macOS.pkg
