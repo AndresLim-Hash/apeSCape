@@ -56,13 +56,15 @@ done
 # --- Pruebas ------------------------------------------------------------------------------------------------
 say "Pruebas"
 mkdir -p "$BUILD/resultados"
+FAILED_TESTS=""
 run_test() {
     local name=$1; shift
     if "$@" > "$BUILD/resultados/$name.txt" 2>&1; then
         echo "$name: $(tail -n 1 "$BUILD/resultados/$name.txt")"
     else
-        tail -n 30 "$BUILD/resultados/$name.txt"
-        fail "la prueba $name ha fallado (ver $BUILD/resultados/$name.txt)"
+        echo "$name: FALLA"
+        grep -F "[FAIL]" "$BUILD/resultados/$name.txt" || tail -n 30 "$BUILD/resultados/$name.txt"
+        FAILED_TESTS="$FAILED_TESTS $name"
     fi
 }
 find_exe() { find "$BUILD" -type f -perm -u+x -name "$1" -not -path "*/CMakeFiles/*" | head -n 1; }
@@ -71,6 +73,7 @@ run_test avanzado "$(find_exe ApeAdvancedTests)"
 run_test salida "$(find_exe ApeOutputTests)"
 run_test host "$(find_exe ApeHostTests)"
 run_test interfaz "$(find_exe ApeUiSnapshot)" "$BUILD/capturas"
+[ -z "$FAILED_TESTS" ] || fail "han fallado pruebas:$FAILED_TESTS (detalle en $BUILD/resultados)"
 
 # --- Firma ad hoc -------------------------------------------------------------------------------------------
 # Sin certificado de Apple Developer: firma ad hoc, la mínima para que los Mac con Apple Silicon carguen el plugin.

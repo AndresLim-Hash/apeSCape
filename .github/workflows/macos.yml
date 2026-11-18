@@ -7,6 +7,9 @@ on:
   push:
   workflow_dispatch:
 
+permissions:
+  contents: write      # para publicar la Release con el .pkg
+
 jobs:
   build:
     runs-on: macos-15-intel      # en Reanima los Mac Apple Silicon de GitHub se quedaban en cola; el binario es universal igualmente
@@ -34,13 +37,15 @@ jobs:
           sleep 2
           auval -v aumf Apsc Bpnd | tail -3
 
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: resultados-pruebas
-          path: build_mac/resultados
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: apeSCape-macOS-pkg
-          path: dist/apeSCape-*-macOS.pkg
+      # La cuota de Artifacts de la cuenta está llena (compilaciones de otros proyectos): el .pkg se publica como
+      # Release del repositorio (privada, como el repositorio), que no cuenta para esa cuota.
+      - name: Publicar el .pkg como Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          PKG=$(ls dist/apeSCape-*-macOS.pkg)
+          VERSION=$(sed -n 's/^project(apeSCape VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
+          TAG="mac-$VERSION-${GITHUB_SHA::7}"
+          gh release create "$TAG" "$PKG" --target "$GITHUB_SHA" --prerelease \
+             --title "apeSCape $VERSION para macOS (${GITHUB_SHA::7})" \
+             --notes "Instalador .pkg universal (Apple Silicon + Intel, macOS 11+): VST3, AU y CLAP. Sin firmar por Apple: la primera vez, clic derecho > Abrir."
