@@ -12,7 +12,9 @@ permissions:
 
 jobs:
   build:
-    runs-on: macos-15-intel      # en Reanima los Mac Apple Silicon de GitHub se quedaban en cola; el binario es universal igualmente
+    # El binario es universal en cualquiera de los dos. El 2026-11-18 los Mac Intel (macos-15-intel) no llegaron a
+    # asignarse dos veces seguidas; en Reanima pasó lo contrario con los Apple Silicon. Si uno no arranca, cambiar al otro.
+    runs-on: macos-15
     timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
