@@ -1,0 +1,29 @@
+﻿       bajo eléctrico 120 + kick deep: 31 ataques; lo mejor posible (búsqueda exhaustiva) 0.036 con 19.23 ms
+[PASS] bajo eléctrico 120 + kick deep: nunca empeora  Delay 0.000 ms, normal, fase 0.0°, coherencia 0.010 → 0.010 | Auto: sin relación de fase clara
+[PASS] bajo eléctrico 120 + kick deep, bajo invertido: acaba igual de bien que el original  Delay 0.000 ms, normal, fase 0.0°, coherencia -0.010 → -0.010 | Auto: sin relación de fase clara
+[PASS] bajo eléctrico 120 + kick deep, bajo adelantado 2,5 ms: acaba igual de bien o mejor  Delay 0.000 ms, normal, fase 0.0°, coherencia 0.078 → 0.078 | Auto: sin relación de fase clara
+[PASS] bajo eléctrico 120 + kick deep: si cambia algo, la mejora es real  Delay 0.000 ms, normal, fase 0.0°, coherencia 0.010 → 0.010 | Auto: sin relación de fase clara
+       synth bass 120 + kick gaze: 35 ataques; lo mejor posible (búsqueda exhaustiva) 0.066 con 20.00 ms
+[PASS] synth bass 120 + kick gaze: nunca empeora  Delay 0.000 ms, normal, fase 0.0°, coherencia -0.025 → -0.025 | Auto: sin relación de fase clara
+[PASS] synth bass 120 + kick gaze, bajo invertido: acaba igual de bien que el original  Delay 0.000 ms, normal, fase 0.0°, coherencia 0.025 → 0.025 | Auto: sin relación de fase clara
+[PASS] synth bass 120 + kick gaze, bajo adelantado 2,5 ms: acaba igual de bien o mejor  Delay 0.000 ms, normal, fase 0.0°, coherencia 0.028 → 0.028 | Auto: sin relación de fase clara
+[PASS] synth bass 120 + kick gaze: si cambia algo, la mejora es real  Delay 0.000 ms, normal, fase 0.0°, coherencia -0.025 → -0.025 | Auto: sin relación de fase clara
+       bajo house 128 + kick suelto: 30 ataques; lo mejor posible (búsqueda exhaustiva) 0.107 con 7.23 ms
+[PASS] bajo house 128 + kick suelto: nunca empeora  Delay 0.000 ms, normal, fase 0.0°, coherencia 0.091 → 0.091 | Auto: sin relación de fase clara
+[PASS] bajo house 128 + kick suelto, bajo invertido: acaba igual de bien que el original  Delay 0.000 ms, normal, fase 0.0°, coherencia -0.091 → -0.091 | Auto: sin relación de fase clara
+[PASS] bajo house 128 + kick suelto, bajo adelantado 2,5 ms: acaba igual de bien o mejor  Delay 0.000 ms, normal, fase 0.0°, coherencia 0.148 → 0.148 | Auto: sin relación de fase clara
+[PASS] bajo house 128 + kick suelto: si cambia algo, la mejora es real  Delay 0.000 ms, normal, fase 0.0°, coherencia 0.091 → 0.091 | Auto: sin relación de fase clara
+       808 105 + kick suelto: 25 ataques; lo mejor posible (búsqueda exhaustiva) 0.198 con 0.00 ms
+[PASS] 808 105 + kick suelto: nunca empeora  Delay 0.000 ms, invertido, fase 0.0°, coherencia -0.154 → 0.154 | Auto: 0,00 ms · invertido coherencia -0,230 → 0,182
+[PASS] 808 105 + kick suelto, bajo invertido: acaba igual de bien que el original  Delay 0.000 ms, normal, fase 0.0°, coherencia 0.154 → 0.154 | Auto: ya suman bien (coherencia 0,230)
+[PASS] 808 105 + kick suelto, bajo adelantado 2,5 ms: acaba igual de bien o mejor  Delay 1.250 ms, invertido, fase 0.0°, coherencia -0.133 → 0.171 | Auto: 1,25 ms · invertido coherencia -0,205 → 0,196
+[PASS] 808 105 + kick suelto: si cambia algo, la mejora es real  Delay 0.000 ms, invertido, fase 0.0°, coherencia -0.154 → 0.154 | Auto: 0,00 ms · invertido coherencia -0,230 → 0,182
+       synth bass 125 + kick suelto: 30 ataques; lo mejor posible (búsqueda exhaustiva) 0.031 con 0.00 ms
+[PASS] synth bass 125 + kick suelto: nunca empeora  Delay 0.000 ms, normal, fase 0.0°, coherencia -0.025 → -0.025 | Auto: sin relación de fase clara
+[PASS] synth bass 125 + kick suelto, bajo invertido: acaba igual de bien que el original  Delay 0.000 ms, normal, fase 0.0°, coherencia 0.025 → 0.025 | Auto: sin relación de fase clara
+[PASS] synth bass 125 + kick suelto, bajo adelantado 2,5 ms: acaba igual de bien o mejor  Delay 0.000 ms, normal, fase 0.0°, coherencia -0.037 → -0.037 | Auto: sin relación de fase clara
+[PASS] synth bass 125 + kick suelto: si cambia algo, la mejora es real  Delay 0.000 ms, normal, fase 0.0°, coherencia -0.025 → -0.025 | Auto: sin relación de fase clara
+[PASS] kick real + su capa de sub (filtrada) 3,3 ms antes y en contrafase: la reconoce, la alinea en graves e invierte  Delay 1.710 ms, invertido, fase 0.0°, coherencia -0.767 → 0.997 | Auto: 1,71 ms · invertido coherencia -0,680 → 0,979  lag 1.72 ms
+       6 casos con material real
+
+TODO CORRECTO (0 fallos)

@@ -178,27 +178,85 @@ void alignmentTests (double rate)
     check (peak - (int) (rate / 2) == (int) std::lround (0.010 * rate) && latency == 0, "Delay: 10 ms exactos y sin declarar latencia", peak - (int) (rate / 2));
 
     // Cambiar el Delay en marcha no produce saltos: con una entrada continua la salida sigue continua.
-    ape::FadingDelay fading;
-    fading.prepare (rate, 21.0);
+    ape::GlidingDelay gliding;
+    gliding.prepare (rate, 21.0);
     float worstStep = 0.0f, previous = 1.0f;
     for (int n = 0; n < (int) rate; ++n)
     {
-        const float out = fading.process (1.0f, n < rate / 2 ? 100 : 700);
+        const float out = gliding.process (1.0f, n < rate / 2 ? 100.0 : 700.0);
         if (n > 1000)
             worstStep = std::max (worstStep, std::abs (out - previous));
         previous = out;
     }
-    check (worstStep < 1.0e-6f, "Delay: cambiarlo en marcha no produce saltos", worstStep);
+    check (worstStep < 1.0e-5f, "Delay: cambiarlo en marcha no produce saltos", worstStep);
 
-    // Auto: bajo = kick adelantado 5 ms e invertido -> debe proponer 5 ms de retardo e invertir.
-    const auto kick = testsignals::make ("kick", rate, 1.0).audio;
-    const int lead = (int) std::lround (0.005 * rate);
-    std::vector<float> early (kick.size(), 0.0f);
-    for (size_t n = 0; n + (size_t) lead < kick.size(); ++n)
-        early[n] = -0.7f * kick[n + (size_t) lead];
-    const auto result = ape::analyseAlignment (kick, early, rate);
-    check (result.valid && std::abs (result.delayMs - 5.0f) < 0.1f && result.invert && result.correlationAfter > 0.95f,
-           "Auto: encuentra el retardo (5 ms) y la polaridad invertida", result.delayMs);
+    // Fracciones de muestra: un tono de 80 Hz retrasado 3,37 muestras coincide con el tono exacto.
+    {
+        ape::GlidingDelay fractional;
+        fractional.prepare (rate, 21.0);
+        double worst = 0.0;
+        const double delay = 3.37;
+        for (int n = 0; n < (int) rate / 4; ++n)
+        {
+            const float out = fractional.process ((float) std::sin (2.0 * ape::pi * 80.0 * n / rate), delay);
+            if (n > 100)
+                worst = std::max (worst, std::abs (out - std::sin (2.0 * ape::pi * 80.0 * (n - delay) / rate)));
+        }
+        check (worst < 1.0e-5, "Delay: fracciones de muestra exactas en graves (error máx. con 80 Hz)", worst);
+    }
+
+    // Al cambiar el Delay, la lectura se desliza: nunca más rápido del 4 % (sin saltos de tono bruscos) y sin el
+    // hueco que deja un fundido entre dos lecturas en contrafase (50 Hz, de 0 a 10 ms = media onda).
+    {
+        ape::GlidingDelay glide;
+        glide.prepare (rate, 21.0);
+        double fastest = 0.0, last = 0.0, lowest = 1.0;
+        for (int n = 0; n < (int) rate; ++n)
+        {
+            glide.process ((float) std::sin (2.0 * ape::pi * 50.0 * n / rate), n < rate / 4 ? 0.0 : 0.010 * rate);
+            const double now = glide.currentDelay();
+            fastest = std::max (fastest, now - last);
+            last = now;
+        }
+        // Amplitud a lo largo del cambio: envolvente de |salida| en ventanas de un periodo.
+        ape::GlidingDelay again;
+        again.prepare (rate, 21.0);
+        const int period = (int) (rate / 50.0);
+        float windowPeak = 0.0f;
+        for (int n = 0; n < (int) rate; ++n)
+        {
+            const float out = again.process ((float) std::sin (2.0 * ape::pi * 50.0 * n / rate), n < rate / 4 ? 0.0 : 0.010 * rate);
+            windowPeak = std::max (windowPeak, std::abs (out));
+            if (n % period == period - 1)
+            {
+                if (n > period * 2)
+                    lowest = std::min (lowest, (double) windowPeak);
+                windowPeak = 0.0f;
+            }
+        }
+        check (fastest <= ape::GlidingDelay::maxSpeed + 1.0e-9 && std::abs (last - 0.010 * rate) < 1.0e-9,
+               "Delay: se desliza como mucho al 4 % y llega exacto", fastest);
+        check (lowest > 0.99, "Delay: deslizar media onda no vacía el bajo (amplitud mínima)", lowest);
+    }
+
+    // Auto: bajo = kick adelantado 5 ms e invertido -> 5 ms de retardo y polaridad invertida, como dos correcciones distintas.
+    {
+        const auto kickTrack = testsignals::make ("kick", rate, 6.0).audio;      // 8 golpes caben en 4,5 s
+        const int lead = (int) std::lround (0.005 * rate);
+        std::vector<float> early (kickTrack.size(), 0.0f);
+        for (size_t n = 0; n + (size_t) lead < kickTrack.size(); ++n)
+            early[n] = -0.7f * kickTrack[n + (size_t) lead];
+        ape::AlignCapture raw, processed;
+        raw.prepare (rate);
+        processed.prepare (rate);
+        raw.request();
+        for (size_t n = 0; n < kickTrack.size() && ! raw.isReady(); ++n)
+            raw.process (kickTrack[n], early[n]);
+        const auto estimate = ape::estimateAlignment (raw, processed, 0.0, false);
+        check (estimate.status == ape::AlignStatus::ok && estimate.timeDefined && std::abs (estimate.delayMs - 1000.0 * lead / rate) < 0.005 && estimate.invert
+                   && estimate.predicted > 0.99 && raw.hitCount() == ape::AlignCapture::maxHits,
+               "Auto: encuentra el retardo (5 ms) y la polaridad invertida", estimate.delayMs);
+    }
 
     // Medidor de correlación: en fase +1, en contrafase -1.
     ape::CorrelationMeter meter;

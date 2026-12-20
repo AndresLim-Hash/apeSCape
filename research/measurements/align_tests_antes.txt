@@ -1,0 +1,19 @@
+﻿[PASS] idénticas y alineadas: no cambia nada  Delay 0.000 ms, normal, fase 0.0°, coherencia 1.000 → 1.000
+[PASS] idénticas e invertidas: invierte, sin retardo  Delay 0.000 ms, invertido, fase 0.0°, coherencia -1.000 → 1.000
+[FAIL] idénticas, bajo adelantado 0.50 ms: lo retrasa 0.50 ms  Delay 0.460 ms, normal, fase 0.0°, coherencia 0.965 → 1.000
+[FAIL] idénticas, bajo adelantado 1.00 ms: lo retrasa 1.00 ms  Delay 0.960 ms, normal, fase 0.0°, coherencia 0.865 → 1.000
+[FAIL] idénticas, bajo adelantado 3.70 ms: lo retrasa 3.70 ms  Delay 3.650 ms, normal, fase 0.0°, coherencia -0.185 → 1.000
+[FAIL] idénticas, bajo adelantado 8.25 ms: lo retrasa 8.25 ms  Delay 8.210 ms, normal, fase 0.0°, coherencia -0.385 → 1.000
+[FAIL] idénticas, bajo adelantado 15.00 ms: lo retrasa 15.00 ms  Delay 14.960 ms, normal, fase 0.0°, coherencia 0.271 → 1.000
+[FAIL] idénticas, adelantado 2,4 ms e invertido: retrasa e invierte (dos correcciones distintas)  Delay 2.350 ms, invertido, fase 0.0°, coherencia -0.344 → 1.000
+[FAIL] bajo 4 ms tarde: no aplica una corrección falsa  Delay 15.850 ms, normal, fase 0.0°, coherencia -0.288 → 0.142
+[PASS] pulsar Auto a mitad de un kick: espera al siguiente golpe  Delay 5.020 ms, normal, fase 0.0°, coherencia -0.499 → 1.000
+[FAIL] kick + bajo pluck 60 Hz, 2 ms antes y en contrafase: retrasa ~2 ms e invierte  Delay 14.000 ms, normal, fase 0.0°, coherencia -0.379 → -0.285
+[FAIL] kick + bajo sostenido de 50 Hz: corrige la fase en el kick sin usar un retardo  Delay 4.150 ms, normal, fase 0.0°, coherencia -0.152 → 0.266
+[FAIL] bajo de 97,3 Hz sin relación estable: no aplica nada  Delay 18.630 ms, normal, fase 0.0°, coherencia -0.008 → 0.012
+[FAIL] ruido grave sin relación: no aplica nada  Delay 20.000 ms, normal, fase 0.0°, coherencia -0.052 → 0.024
+[PASS] sidechain en silencio: no cambia nada  Delay 0.000 ms, normal, fase 0.0°, coherencia 0.000 → 0.000 (Auto no terminó)
+[PASS] sidechain desconectado: no cambia nada  Delay 0.000 ms, normal, fase 0.0°, coherencia 1.000 → 1.000 (Auto no terminó)
+[PASS] sidechain casi inaudible (-70 dB): no cambia nada  Delay 0.000 ms, normal, fase 0.0°, coherencia 1.000 → 1.000 (Auto no terminó)
+
+FALLOS: 11

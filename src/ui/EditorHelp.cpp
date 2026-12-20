@@ -349,13 +349,14 @@ std::vector<Guide::Step> ApeScapeEditor::sectionSteps (int section)
             add ({ u8 ("Alineación"), u8 ("Si el kick y el bajo comparten graves, pueden sumar o cancelarse según su fase. Esta sección retrasa, gira o invierte "
                                           "el bajo procesado para que sumen. Delay, Fase y Ø actúan siempre; Auto y la luz necesitan el kick en el sidechain."),
                    fixedArea (alignPanel) });
-            add ({ "Delay y Fase", u8 ("Delay retrasa el bajo de 0 a 20 ms sin añadir latencia al DAW. Fase lo gira de 0 a 360 grados sin retrasarlo: "
-                                       "sirve cuando el desfase no es un simple retraso."), ids ({ "align_delay", "align_phase" }) });
-            add ({ u8 ("Ø y Auto"), u8 ("Ø invierte la polaridad del bajo. Auto: púlsalo con el kick y el bajo sonando; en el siguiente golpe compara los dos, "
-                                        "ajusta Delay y polaridad y se apaga solo. Si no llega ningún kick, no cambia nada."),
+            add ({ "Delay y Fase", u8 ("Delay retrasa el bajo de 0 a 20 ms, con fracciones de muestra y sin añadir latencia al DAW. Fase lo gira con una red de "
+                                       "fase: en graves no es un giro exacto (también mueve la fase según la frecuencia), así que úsalo de oído."), ids ({ "align_delay", "align_phase" }) });
+            add ({ u8 ("Ø y Auto"), u8 ("Ø invierte la polaridad del bajo. Auto escucha hasta 8 golpes de kick, propone Delay y polaridad, los aplica y "
+                                        "lo comprueba con 4 golpes más; si no mejora, lo deshace. Si kick y bajo son el mismo sonido, corrige el retardo "
+                                        "exacto; si son distintos, busca la mejor suma en graves con el menor retardo. Sin una relación fiable, lo dice y no toca nada."),
                    ids ({ "align_invert", "align_auto" }), u8 ("pon play y pulsa Auto.") });
-            add ({ "Coherencia", u8 ("La luz mide si kick y bajo suman (+1) o se cancelan (-1) por debajo de 200 Hz; cerca de 0 no hay relación estable. "
-                                     "Debajo, el resultado del último Auto: retraso, polaridad y coherencia antes → después."),
+            add ({ "Coherencia", u8 ("La luz mide si kick y bajo suman (+1) o se cancelan (-1) por debajo de 200 Hz, solo mientras suena el kick; cerca de 0 "
+                                     "no hay relación estable. Debajo, lo que hace o hizo Auto (deja el ratón encima para la explicación completa)."),
                    ids ({ "correlation", "auto-result" }) });
             break;
 

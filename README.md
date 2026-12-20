@@ -9,7 +9,8 @@ documentación técnica en `docs/10-documentacion-tecnica.md` y cierre en `docs/
 Motor DSP completo, interfaz propia y compatibilidad comprobada en Reaper. Cuatro etapas con 12 formas,
 disparo Sync, MIDI y Audio, True Multiband, alineación de fase, Adaptive, Spectra, RingMod, Mono Maker, anchura, mezcla y
 Ceiling, con 53 presets de fábrica (`docs/09-presets-fabrica.md`). Ayuda dentro del plugin: tour de bienvenida, guía por
-sección (el «?» de cada panel) y explicación emergente en todos los controles (`docs/12-ayuda-contextual.md`). VST3 y CLAP probados en Reaper y el VST3 pasa el validador
+sección (el «?» de cada panel) y explicación emergente en todos los controles (`docs/12-ayuda-contextual.md`).
+Detección de fase y Auto (Alineación) rehechos y medidos: `docs/13-auto-align.md`. VST3 y CLAP probados en Reaper y el VST3 pasa el validador
 de Steinberg (537 de 537); **sin probar todavía en Ableton ni en otros DAW**.
 Ver `docs/03-fase6-motor.md`, `docs/04-fase7-avanzado.md`, `docs/05-fase8-salida.md`, `docs/06-fase9-interfaz.md` y
 `docs/07-fase10-compatibilidad.md`. Rendimiento medido en `docs/08-fase11-optimizacion.md` (0,35 % de un núcleo por defecto,
@@ -18,6 +19,8 @@ Ver `docs/03-fase6-motor.md`, `docs/04-fase7-avanzado.md`, `docs/05-fase8-salida
 Pruebas: `build\ApeDspTests.exe`, `build\ApeAdvancedTests.exe`, `build\ApeOutputTests.exe`,
 `build\ApeHostTests_artefacts\Release\ApeHostTests.exe` (compatibilidad con DAW) y
 `build\ApeUiSnapshot_artefacts\Release\ApeUiSnapshot.exe <carpeta>` (interfaz y estado; además guarda capturas).
+`build\ApeAlignTests_artefacts\Release\ApeAlignTests.exe` (detección de fase y Auto con el plugin real; `real` prueba con loops
+de la biblioteca de Splice del usuario si están en este ordenador).
 `build_asan.bat` repite las pruebas con AddressSanitizer.
 
 ## Compilar (Windows)

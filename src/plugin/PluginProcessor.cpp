@@ -231,41 +231,246 @@ void ApeScapeProcessor::declareLatency()
 void ApeScapeProcessor::timerCallback()
 {
     declareLatency();           // el aviso al DAW sale siempre del hilo de mensajes, nunca del de audio
+    autoAlignTick();
+}
 
-    auto& capture = engine.alignCapture();
+void ApeScapeProcessor::setParameterFromUi (const char* paramId, float value)
+{
+    if (auto* param = parameters.getParameter (paramId))
+    {
+        param->beginChangeGesture();
+        param->setValueNotifyingHost (param->convertTo0to1 (value));
+        param->endChangeGesture();
+    }
+}
+
+// Auto, paso a paso (15 veces por segundo, en el hilo de mensajes):
+//  1. Pulsado: se graban hasta 4 golpes a la vez a la entrada (kick y bajo sin procesar) y a la salida de la
+//     alineación actual (el «antes»).
+//  2. Con los golpes: análisis (PhaseAnalysis.h). Si no hay base fiable, se dice por qué y no se toca nada.
+//  3. Se aplican Delay y polaridad (y Fase a 0: el análisis supone el bajo sin girar). El Delay se desliza.
+//  4. Cuando ha terminado de deslizar, se graban 2 golpes más a la salida y se mide el «después». Si no ha
+//     mejorado de verdad, se vuelve a lo que había.
+void ApeScapeProcessor::autoAlignTick()
+{
+    auto& raw = engine.alignCapture();
+    auto& processed = engine.processedAlignCapture();
     const bool pressed = extra[alignAuto]->load() > 0.5f;
+    const double now = juce::Time::getMillisecondCounterHiRes();
 
-    if (pressed && ! autoAlignPending)
+    if (autoStage == AutoStage::idle)
     {
-        autoAlignPending = true;
-        capture.request();
-    }
-    else if (autoAlignPending && capture.isReady())
-    {
-        lastAutoAlign = ape::analyseAlignment (capture.kickData(), capture.bassData(), getSampleRate());
-        capture.release();
-        autoAlignPending = false;
-
-        const auto set = [this] (const char* paramId, float value)
+        if (! pressed)
+            return;
+        if (getSampleRate() <= 0.0)
         {
-            if (auto* param = parameters.getParameter (paramId))
-            {
-                param->beginChangeGesture();
-                param->setValueNotifyingHost (param->convertTo0to1 (value));
-                param->endChangeGesture();
-            }
-        };
-        if (lastAutoAlign.valid)
-        {
-            set ("align_delay", lastAutoAlign.delayMs);
-            set ("align_invert", lastAutoAlign.invert ? 1.0f : 0.0f);
+            autoReport = {};
+            finishAutoAlign (ape::AlignStatus::noKick);        // sin preparar no llega audio: no se queda pulsado
+            return;
         }
-        set ("align_auto", 0.0f);
+        raw.request (ape::AlignCapture::maxHits, 0.0, 4.0);
+        processed.request (ape::AlignCapture::maxHits, 0.0, 4.5);
+        autoStage = AutoStage::capturing;
+        autoStageStartedMs = now;
+        autoRawDoneMs = 0.0;
+        autoLastAudioCount = audioSamplesProcessed.load (std::memory_order_relaxed);
+        autoLastAudioMs = now;
+        autoReport = {};
+        autoReport.running = true;
+        autoReport.summary = juce::String::fromUTF8 ("Auto: esperando el kick…");
+        autoReport.detail = juce::String::fromUTF8 ("Escucha hasta 8 golpes de kick con el bajo que suena con ellos (unos dos compases), propone el Delay y la polaridad, "
+                                                    "los aplica y lo comprueba con 4 golpes más. Necesita el proyecto sonando y el kick en el sidechain.");
+        return;
     }
-    else if (! pressed && autoAlignPending && ! capture.isReady())
+
+    if (! pressed)
     {
-        capture.release();          // se soltó antes de que llegara un kick
-        autoAlignPending = false;
+        // Se soltó Auto a mitad. Si ya se había aplicado, se queda (sin comprobar).
+        finishAutoAlign (autoStage == AutoStage::verifying ? ape::AlignStatus::notVerified : ape::AlignStatus::cancelled);
+        return;
+    }
+
+    if (autoStage == AutoStage::capturing)
+    {
+        const bool rawDone = raw.isReady();
+        if (rawDone && autoRawDoneMs <= 0.0)
+            autoRawDoneMs = now;
+        // La captura de la salida va con el mismo kick (retrasado lo que retrase el plugin): se le da 1,5 s más.
+        const bool processedDone = processed.isReady() || (rawDone && (raw.hitCount() == 0 || now - autoRawDoneMs > 1500.0));
+        if (! (rawDone && processedDone))
+        {
+            autoReport.summary = juce::String::fromUTF8 ("Auto: escuchando… ") + juce::String (raw.hitCount()) + "/" + juce::String (ape::AlignCapture::maxHits);
+            if (audioStalled (now))                             // el proyecto no suena: no va a llegar ningún kick
+                finishAutoAlign (ape::AlignStatus::noKick);
+            return;
+        }
+
+        // Si la captura de la salida no llegó a tener golpes, el «antes» se calcula con los ajustes actuales.
+        ape::AlignCapture empty;
+        const bool processedUsable = processed.isReady() && processed.hitCount() > 0;
+        autoReport.estimate = ape::estimateAlignment (raw, processedUsable ? processed : empty,
+                                                      extra[alignDelay]->load(), extra[alignInvert]->load() > 0.5f);
+        raw.release();
+        processed.release();
+        const auto& e = autoReport.estimate;
+        autoReport.before = (float) (e.broadbandDecides() ? e.measuredBeforeBroad : e.measuredBefore);
+        if (e.status != ape::AlignStatus::ok)
+        {
+            finishAutoAlign (e.status);
+            return;
+        }
+
+        autoPreviousDelay = extra[alignDelay]->load();
+        autoPreviousInvert = extra[alignInvert]->load() > 0.5f;
+        autoPreviousPhase = extra[alignPhase]->load();
+        setParameterFromUi ("align_delay", (float) e.delayMs);
+        setParameterFromUi ("align_invert", e.invert ? 1.0f : 0.0f);
+        if (autoPreviousPhase != 0.0f)
+            setParameterFromUi ("align_phase", 0.0f);
+
+        // Espera a que el Delay termine de deslizar (velocidad máxima de GlidingDelay) antes de volver a medir.
+        const double glideSeconds = std::abs (e.delayMs - autoPreviousDelay) * 0.001 / ape::GlidingDelay::maxSpeed;
+        processed.request (4, 0.15 + glideSeconds, 4.0);
+        autoStage = AutoStage::verifying;
+        autoStageStartedMs = now;
+        autoReport.summary = juce::String::fromUTF8 ("Auto: comprobando…");
+        return;
+    }
+
+    if (autoStage == AutoStage::verifying)
+    {
+        if (! processed.isReady())
+        {
+            autoReport.summary = juce::String::fromUTF8 ("Auto: comprobando… ") + juce::String (processed.hitCount()) + "/4";
+            if (audioStalled (now))
+                finishAutoAlign (ape::AlignStatus::notVerified);
+            return;
+        }
+        // Se comprueba con la misma medida que decidió: banda ancha si kick y bajo son la misma señal, graves si no.
+        const bool broadband = autoReport.estimate.broadbandDecides();
+        double after = 0.0;
+        const bool measured = processed.hitCount() > 0
+                              && ape::measureCoherence (processed, after, broadband ? ape::analysis::Band::broad : ape::analysis::Band::low);
+        processed.release();
+        if (! measured)
+        {
+            finishAutoAlign (ape::AlignStatus::notVerified);
+            return;
+        }
+        autoReport.after = (float) after;
+        autoReport.measuredAfter = true;
+        // Se queda solo si mejora de verdad y, en graves, si kick y bajo acaban sumando (no basta con cancelarse menos).
+        if (after < autoReport.before + (broadband ? 0.5 * ape::analysis::minImprovementBroad : 0.02)
+            || (! broadband && after < ape::analysis::minVerified))
+        {
+            setParameterFromUi ("align_delay", autoPreviousDelay);
+            setParameterFromUi ("align_invert", autoPreviousInvert ? 1.0f : 0.0f);
+            setParameterFromUi ("align_phase", autoPreviousPhase);
+            finishAutoAlign (ape::AlignStatus::notImproved);
+            return;
+        }
+        finishAutoAlign (ape::AlignStatus::ok);
+    }
+}
+
+// Mientras llega audio, los plazos los pone la captura en tiempo de audio (4 s sin un kick). Esto solo cubre que el
+// audio deje de llegar (transporte parado, DAW sin reproducir): 3 s de reloj sin una sola muestra nueva.
+bool ApeScapeProcessor::audioStalled (double now)
+{
+    const auto processed = audioSamplesProcessed.load (std::memory_order_relaxed);
+    if (processed != autoLastAudioCount)
+    {
+        autoLastAudioCount = processed;
+        autoLastAudioMs = now;
+        return false;
+    }
+    return now - autoLastAudioMs > 3000.0;
+}
+
+void ApeScapeProcessor::finishAutoAlign (ape::AlignStatus status)
+{
+    engine.alignCapture().release();
+    engine.processedAlignCapture().release();
+    const bool wasVerifying = autoStage == AutoStage::verifying;
+    autoStage = AutoStage::idle;
+    if (extra[alignAuto]->load() > 0.5f)
+        setParameterFromUi ("align_auto", 0.0f);
+
+    auto& r = autoReport;
+    const auto& e = r.estimate;
+    r.running = false;
+    r.status = status;
+    r.applied = status == ape::AlignStatus::ok || (status == ape::AlignStatus::notVerified && wasVerifying);
+    r.delayMs = extra[alignDelay]->load();
+    r.invert = extra[alignInvert]->load() > 0.5f;
+
+    const auto u8 = [] (const char* text) { return juce::String::fromUTF8 (text); };
+    const auto num = [] (double v, int decimals) { return juce::String (v, decimals).replaceCharacter ('.', ','); };
+    const auto setting = [&] { return num (r.delayMs, 2) + " ms" + (r.invert ? u8 (" · invertido") : juce::String()); };
+    const juce::String late = e.bassLate ? u8 ("El bajo llega ") + num (-e.lagMs, 1) + u8 (" ms tarde y no se puede adelantar sin latencia: "
+                                                                                          "la corrección solo mejora la suma en graves. ")
+                                         : juce::String();
+    const juce::String how = e.timeDefined && ! e.bassLate
+        ? u8 ("Kick y bajo comparten forma de onda: se ha corregido el retardo medido (") + num (e.lagMs, 2) + u8 (" ms) y la polaridad por separado. ")
+        : u8 ("Kick y bajo son sonidos distintos: no hay un retardo único entre ellos, así que se ha buscado la mejor suma en graves "
+              "mientras suena el kick (fase en graves sin corregir: ") + num (e.lowPhaseDegrees, 0) + u8 ("°), con el menor retardo posible. ");
+
+    switch (status)
+    {
+        case ape::AlignStatus::ok:
+            r.summary = u8 ("Auto: ") + setting() + u8 ("\ncoherencia ") + num (r.before, 3) + u8 (" → ") + num (r.after, 3);
+            r.detail = late + how + u8 ("Medido en ") + juce::String (e.hits) + u8 (" golpes y comprobado después: la coherencia ")
+                       + (e.broadbandDecides() ? u8 ("(banda ancha) ") : u8 ("en graves ")) + u8 ("pasa de ")
+                       + num (r.before, 3) + u8 (" a ") + num (r.after, 3) + ".";
+            break;
+        case ape::AlignStatus::notImproved:
+            r.summary = u8 ("Auto: no mejoraba;\nse ha deshecho");
+            r.detail = u8 ("Se aplicó ") + num (e.delayMs, 2) + " ms" + (e.invert ? u8 (" e invertido") : juce::String())
+                       + u8 (", pero al volver a medir la coherencia pasaba de ") + num (r.before, 2) + u8 (" a ") + num (r.after, 2)
+                       + u8 (": no es una mejora fiable y se ha vuelto a lo que había.");
+            break;
+        case ape::AlignStatus::notVerified:
+            r.summary = u8 ("Auto: ") + setting() + u8 ("\n(sin comprobar)");
+            r.detail = how + u8 ("Se aplicó, pero no llegó otro kick para comprobarlo.");
+            break;
+        case ape::AlignStatus::alreadyAligned:
+            r.summary = u8 ("Auto: ya suman bien\n(coherencia ") + num (r.before, 3) + ")";
+            r.detail = late + u8 ("Lo mejor posible daría ") + num (e.broadbandDecides() ? e.predictedBroad : e.predicted, 3) + u8 (" y ahora hay ") + num (r.before, 3)
+                       + u8 (": la diferencia no compensa cambiar nada. No se ha tocado nada.");
+            break;
+        case ape::AlignStatus::noKick:
+            r.summary = u8 ("Auto: no llega\nningún kick");
+            r.detail = u8 ("No ha llegado ningún golpe de kick al sidechain (o es más débil de -50 dBFS). Comprueba que el kick está enviado "
+                           "a la entrada de sidechain del plugin y que el proyecto suena. No se ha tocado nada.");
+            break;
+        case ape::AlignStatus::kickTooWeak:
+            r.summary = u8 ("Auto: el kick no\ntiene graves");
+            r.detail = u8 ("El kick del sidechain casi no tiene energía por debajo de 180 Hz (") + num (e.kickLevelDb, 0)
+                       + u8 (" dBFS). No hay nada que alinear con el bajo. No se ha tocado nada.");
+            break;
+        case ape::AlignStatus::bassTooWeak:
+            r.summary = u8 ("Auto: el bajo no suena\ncon el kick");
+            r.detail = u8 ("Mientras suena el kick, el bajo casi no tiene graves (") + num (e.bassLevelDb, 0)
+                       + u8 (" dBFS). Pulsa Auto en una parte donde suenen los dos. No se ha tocado nada.");
+            break;
+        case ape::AlignStatus::noRelation:
+            r.summary = u8 ("Auto: sin relación\nde fase clara");
+            r.detail = late + u8 ("Ni la mejor combinación de Delay y polaridad haría que kick y bajo sumen de forma apreciable en graves (")
+                       + num (e.predicted, 2) + u8 ("): suenan en frecuencias distintas o su relación cambia. No se ha tocado nada.");
+            break;
+        case ape::AlignStatus::inconsistent:
+            r.summary = u8 ("Auto: cada golpe pide\nalgo distinto");
+            r.detail = u8 ("La relación entre kick y bajo cambia de un golpe a otro (las notas del bajo cambian o no van a tempo): "
+                           "no hay una corrección que sirva para todos. No se ha tocado nada.");
+            break;
+        case ape::AlignStatus::cancelled:
+            r.summary = u8 ("Auto: cancelado");
+            r.detail = u8 ("Se soltó Auto antes de terminar. No se ha tocado nada.");
+            break;
+        default:
+            r.summary = {};
+            r.detail = {};
+            break;
     }
 }
 
@@ -495,6 +700,7 @@ void ApeScapeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     }
 
     engine.process (channels, numChannels, sidechain, numSidechain, numSamples, transport, params, noteEvents.data(), numNotes);
+    audioSamplesProcessed.fetch_add (numSamples, std::memory_order_relaxed);     // para saber, desde Auto, si el audio corre
 
     const double latencyPpq = ppqPerSample * reportedLatency;        // la salida corresponde a un momento anterior
     for (int i = 0; i < numSamples; ++i)

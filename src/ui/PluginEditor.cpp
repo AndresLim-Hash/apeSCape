@@ -444,14 +444,17 @@ void ApeScapeEditor::buildAlignPanel()
     put<Panel> (alignPanel, u8 ("ALINEACIÓN"), Theme::violet);
     addHelpDot (secAlign, alignPanel, u8 ("ALINEACIÓN"), Theme::violet);
     const int x = alignPanel.getX() + 9, y = alignPanel.getY() + 30;
-    knob (R (x, y, 64, 92), "align_delay", "Delay", "Retrasa el bajo procesado para que coincida con el kick, de 0 a 20 ms. No añade latencia al DAW.", Theme::violet);
-    knob (R (x + 66, y, 64, 92), "align_phase", "Fase", "Gira la fase del bajo sin retrasarlo, de 0 a 360 grados (180 es parecido a invertir la polaridad). "
-                                                       "A 0 no hace nada.", Theme::violet);
+    knob (R (x, y, 64, 92), "align_delay", "Delay", "Retrasa el bajo procesado para que coincida con el kick, de 0 a 20 ms, con fracciones de muestra. No añade latencia al DAW. "
+                                                   "Al cambiarlo, el bajo se desliza hasta el valor nuevo (sin clics ni huecos).", Theme::violet);
+    knob (R (x + 66, y, 64, 92), "align_phase", "Fase", "Gira la fase del bajo sin retrasarlo, de 0 a 360 grados, con una red de fase. En graves no es un giro exacto: la red "
+                                                       "también mueve la fase según la frecuencia (a 50 Hz, unos 145° de más), así que 180 no equivale a invertir. "
+                                                       "A 0 no hace nada. Auto no lo usa y lo deja a 0.", Theme::violet);
     put<ParamButton> (R (x, y + 100, 40, 26), proc.parameters, "align_invert", u8 ("Ø"),
                       u8 ("Invierte la polaridad del bajo. Pruébalo si el bajo y el kick parecen cancelarse."), Theme::violet);
     put<ParamButton> (R (x + 46, y + 100, 84, 26), proc.parameters, "align_auto", "Auto",
-                      u8 ("Con el kick y el bajo sonando, compara los dos una vez (desde el siguiente golpe) y ajusta Delay y polaridad. "
-                          "Si no llega ningún kick, no cambia nada."), Theme::violet);
+                      u8 ("Con el proyecto sonando y el kick en el sidechain: escucha hasta 8 golpes, mide cómo suman kick y bajo, "
+                          "ajusta Delay y polaridad y lo comprueba con 4 golpes más (si no mejora, lo deshace). Si no hay una relación "
+                          "fiable entre los dos, lo dice y no cambia nada. Se apaga solo."), Theme::violet);
     lamp = &put<ui::CorrelationLamp> (R (x, y + 136, 130, 40));
     lamp->setComponentID ("correlation");
     autoLabel = &put<juce::Label> (R (x, y + 182, 130, 52));
@@ -591,11 +594,15 @@ void ApeScapeEditor::timerCallback()
     const int latency = proc.getLatencySamples();
     latencyLabel->setText (latency == 0 ? u8 ("Latencia: 0") : u8 ("Latencia: ") + juce::String (1000.0 * latency / rate, 1) + " ms", juce::dontSendNotification);
 
-    const auto last = proc.getLastAutoAlign();
-    autoLabel->setText (paramValue (proc, "align_auto") > 0.5f ? u8 ("Auto: esperando un kick…")
-                        : last.valid ? u8 ("Auto: ") + juce::String (last.delayMs, 2) + " ms" + (last.invert ? u8 (", invertido") : juce::String())
-                                       + u8 ("\ncoherencia ") + juce::String (last.correlationBefore, 2) + u8 (" → ") + juce::String (last.correlationAfter, 2)
-                                     : juce::String(), juce::dontSendNotification);
+    // Auto: lo que está haciendo o lo que salió; la explicación completa, en el tooltip de la etiqueta.
+    const auto& last = proc.getLastAutoAlign();
+    const auto autoText = last.running || paramValue (proc, "align_auto") <= 0.5f ? last.summary : u8 ("Auto: esperando el kick…");
+    autoLabel->setText (autoText, juce::dontSendNotification);
+    const auto autoTip = last.detail.isNotEmpty() ? last.detail
+                                                  : u8 ("Resultado del último Auto: el Delay y la polaridad que puso, y la coherencia en graves medida antes → después "
+                                                        "(de -1 a +1; cuanto más alta, mejor suman kick y bajo).");
+    if (autoLabel->getTooltip() != autoTip)
+        autoLabel->setTooltip (autoTip);
 
     // Solo se redibuja lo que ha cambiado: la envolvente guarda su imagen, el cursor es una línea aparte,
     // y las miniaturas y los botones de etapa esperan a que cambie algún parámetro.

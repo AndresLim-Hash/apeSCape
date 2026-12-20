@@ -211,13 +211,34 @@ el audio con unos milisegundos de adelanto, que se declaran al DAW como latencia
 <p>Si el kick y el bajo suenan a la vez con fases opuestas, se cancelan y los graves pierden fuerza. Este panel los alinea.</p>
 <table>
   <tr><th>Control</th><th>Qué hace</th></tr>
-  <tr><td>Delay</td><td>Retrasa el bajo de 0 a 20 ms.</td></tr>
-  <tr><td>Fase</td><td>Gira la fase del bajo de 0 a 360° sin retrasarlo.</td></tr>
+  <tr><td>Delay</td><td>Retrasa el bajo de 0 a 20 ms, con fracciones de muestra. Al cambiarlo, el bajo se desliza hasta el valor nuevo
+  (como mucho un 4 % de velocidad): sin clics y sin el hueco que deja un fundido entre dos retardos.</td></tr>
+  <tr><td>Fase</td><td>Gira la fase del bajo con una red de fase. En graves no es un giro exacto: la red también desplaza la fase
+  según la frecuencia (a 50 Hz, unos 145° de más), así que 180° no equivale a invertir. Úsalo de oído; Auto no lo usa.</td></tr>
   <tr><td>Ø</td><td>Invierte la polaridad.</td></tr>
-  <tr><td>Auto</td><td>Escucha el siguiente kick y ajusta Delay y polaridad para que sumen lo más posible. Muestra la coherencia de antes y de después.</td></tr>
-  <tr><td>Indicador</td><td>Coherencia entre kick y bajo por debajo de 200 Hz: verde si suman, rojo si se cancelan, apagado si no hay nada que medir.</td></tr>
+  <tr><td>Auto</td><td>Mide la relación entre kick y bajo y ajusta Delay y polaridad (ver abajo).</td></tr>
+  <tr><td>Indicador</td><td>Coherencia entre kick y bajo por debajo de 200 Hz, medida solo mientras suena el kick: verde si suman,
+  rojo si se cancelan.</td></tr>
 </table>
-<p>Auto y el indicador necesitan el kick en el sidechain.</p>
+
+<h3>Cómo funciona Auto</h3>
+<ol>
+  <li>Pon el proyecto a sonar con el kick en el sidechain y pulsa <b>Auto</b>. Escucha hasta 8 golpes de kick (unos dos compases),
+  empezando siempre en un ataque nuevo, con el bajo que suena con ellos.</li>
+  <li>Si kick y bajo son <b>el mismo sonido</b> (una capa, una toma doble, el kick copiado en la pista del bajo), hay un retardo
+  único: Auto lo mide con fracciones de muestra y corrige el retardo y la polaridad por separado.</li>
+  <li>Si son <b>sonidos distintos</b> (lo normal), no hay un retardo único entre ellos: Auto busca la combinación de polaridad y Delay
+  que mejor suma en graves mientras suena el kick, con el menor retardo posible (un retardo largo cambiaría el ritmo del bajo).</li>
+  <li>Aplica la corrección, vuelve a medir con 4 golpes más y, si no ha mejorado de verdad, la deshace.</li>
+</ol>
+<p>Auto no toca nada, y lo dice en la etiqueta de debajo, si no llega ningún kick, si una de las dos señales no tiene graves, si la
+relación cambia de un golpe a otro o si ni la mejor corrección haría que sumen de forma apreciable. Deja el ratón sobre esa etiqueta
+para ver la explicación completa del resultado.</p>
+<div class="tip"><b>Qué esperar.</b> Con un 808 o un bajo que sigue la nota del kick, Auto suele encontrar una corrección clara (a menudo,
+invertir). Con una línea de bajo que cambia de nota en cada golpe no existe una fase fija entre los dos, y lo normal es que Auto diga
+que no hay relación clara: es la respuesta correcta, no un fallo. Para esos casos sirve más el ducking de las etapas.</div>
+<p>El bajo que llega <b>tarde</b> respecto al kick no se puede adelantar sin añadir latencia: Auto lo detecta, lo dice y solo propone lo
+que mejore la suma en graves dentro del rango.</p>
 
 <h2>9. Interacción: Adaptive, Spectra y RingMod</h2>
 <p>Solo uno a la vez. Los tres necesitan el kick en el sidechain.</p>

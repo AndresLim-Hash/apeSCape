@@ -101,6 +101,21 @@ target_link_libraries(ApeHostTests
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)
 
+# Detección de fase y Auto (Alineación): el plugin real, con medidas independientes del resultado.
+juce_add_console_app(ApeAlignTests PRODUCT_NAME "ApeAlignTests")
+target_sources(ApeAlignTests PRIVATE tests/AlignTests.cpp ${APESCAPE_PLUGIN_SOURCES})
+target_compile_options(ApeAlignTests PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
+target_compile_definitions(ApeAlignTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1
+    JucePlugin_Name="apeSCape" JucePlugin_VersionString="${PROJECT_VERSION}")
+target_link_libraries(ApeAlignTests
+    PRIVATE
+        apescape_dsp
+        juce::juce_audio_utils
+        juce::juce_dsp
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags)
+
 # Banco de rendimiento: CPU por configuración, instancias y ventana.
 juce_add_console_app(ApeBench PRODUCT_NAME "ApeBench")
 target_sources(ApeBench PRIVATE tests/Bench.cpp ${APESCAPE_PLUGIN_SOURCES})

@@ -10,12 +10,13 @@ call "%VSDIR%\VC\Auxiliary\Build\vcvars64.bat" >nul || goto :fail
 
 cd /d "%~dp0"
 "%CMAKE%" -S . -B build_asan -G Ninja -DCMAKE_BUILD_TYPE=Release -DAPESCAPE_ASAN=ON || goto :fail
-"%CMAKE%" --build build_asan --config Release --target ApeHostTests ApeDspTests ApeAdvancedTests ApeOutputTests ApeUiSnapshot || goto :fail
+"%CMAKE%" --build build_asan --config Release --target ApeHostTests ApeDspTests ApeAdvancedTests ApeOutputTests ApeAlignTests ApeUiSnapshot || goto :fail
 
 build_asan\ApeDspTests.exe > build_asan\dsp.txt 2>&1 || goto :fail
 build_asan\ApeAdvancedTests.exe > build_asan\advanced.txt 2>&1 || goto :fail
 build_asan\ApeOutputTests.exe > build_asan\output.txt 2>&1 || goto :fail
 build_asan\ApeHostTests_artefacts\Release\ApeHostTests.exe > build_asan\host.txt 2>&1 || goto :fail
+build_asan\ApeAlignTests_artefacts\Release\ApeAlignTests.exe rapido > build_asan\align.txt 2>&1 || goto :fail
 build_asan\ApeUiSnapshot_artefacts\Release\ApeUiSnapshot.exe build_asan\capturas > build_asan\ui.txt 2>&1 || goto :fail
 
 echo.

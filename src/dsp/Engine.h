@@ -3,8 +3,9 @@
 // Cadena (Fase 7):
 //   entrada ─► retardo de anticipación ─► alineación (giro de fase · polaridad · Delay)
 //           ─► interacción (Spectra | RingMod) ─► etapas 1-3 (por banda si True Multiband) ─► etapa 4 ─► salida
-//   sidechain ─► detector (disparo por audio) · Adaptive · captura para Auto
-//             └► retardado igual que la entrada ─► Spectra · RingMod · medidor de correlación
+//   sidechain ─► detector (disparo por audio) · Adaptive · captura para Auto (kick y bajo sin procesar)
+//             └► retardado igual que la entrada ─► Spectra · RingMod · medidor de correlación · captura para
+//                comprobar Auto (kick y bajo tras la alineación, antes del ducking)
 #pragma once
 
 #include "adaptive/Adaptive.h"
@@ -15,6 +16,7 @@
 #include "multiband/Crossover.h"
 #include "phase/Alignment.h"
 #include "phase/Hilbert.h"
+#include "phase/PhaseAnalysis.h"
 #include "ringmod/RingMod.h"
 #include "spectral/Spectra.h"
 #include "stereo/Stereo.h"
@@ -118,6 +120,7 @@ public:
         ringMod.prepare (sampleRate);
         meter.prepare (sampleRate);
         capture.prepare (sampleRate);
+        processedCapture.prepare (sampleRate);
         stereo.prepare (sampleRate);
         ceiling.prepare (sampleRate);
         for (auto& up : meterUp)
@@ -156,9 +159,11 @@ public:
     /** Hilo de la interfaz: entrega una forma personalizada nueva para una etapa. */
     void setCustomShape (int stage, const Shape& shape) noexcept { mailboxes[(size_t) stage].post (shape); }
 
-    /** Hilo de la interfaz: lectura de la coherencia entre kick y bajo (-1..1) y captura para el ajuste automático. */
+    /** Hilo de la interfaz: lectura de la coherencia entre kick y bajo (-1..1) y capturas para Auto: la de la
+        entrada (kick y bajo sin procesar) y la de la salida de la alineación (para medir el antes y el después). */
     float correlation() const noexcept { return publishedCorrelation.load (std::memory_order_relaxed); }
     AlignCapture& alignCapture() noexcept { return capture; }
+    AlignCapture& processedAlignCapture() noexcept { return processedCapture; }
     int adaptiveCorrections() const noexcept { return adaptive.correctionCount(); }
 
     /** Latencia algorítmica que hay que declarar al DAW con estos parámetros. Solo la añaden el modo Audio y Adaptive. */
@@ -216,7 +221,7 @@ public:
 
         const double cyclesPerSamplePerBeat = transport.bpm / (60.0 * sampleRate);
         const int lead = (int) std::lround ((leadMs - (double) params.shiftMs) * 0.001 * sampleRate);
-        const int alignSamples = (int) std::lround (std::clamp (params.alignDelayMs, 0.0f, 20.0f) * 0.001f * (float) sampleRate);
+        const double alignSamples = std::clamp ((double) params.alignDelayMs, 0.0, 20.0) * 0.001 * sampleRate;     // con fracciones de muestra
         const float userAngle = params.phaseDegrees * (float) (pi / 180.0);
         const bool manualRotation = std::abs (std::remainder (params.phaseDegrees, 360.0f)) > 0.01f;
         const float polarityTarget = params.invert ? -1.0f : 1.0f;
@@ -357,8 +362,9 @@ public:
                     y += rotationMix * (rotated - y);
                 }
                 y *= polarity;
-                if (alignSamples > 0 || alignActive)
-                    y = alignDelay[(size_t) c].process (y, alignSamples);
+                // Siempre en la cadena: así tiene historia cuando se pide un retardo (no lee un búfer vacío) y puede
+                // deslizar desde 0. Con 0 ms devuelve la muestra tal cual.
+                y = alignDelay[(size_t) c].process (y, alignSamples);
                 alignedMono += y;
 
                 if (spectraOn)
@@ -384,8 +390,8 @@ public:
                 }
                 ducked[c] = y;
             }
-            alignActive = alignActive || alignSamples > 0;     // una vez usado sigue en la cadena, para poder fundir de vuelta a 0
             meter.process (alignedKick, alignedMono / (float) std::max (1, numChannels));
+            processedCapture.process (alignedKick, alignedMono / (float) std::max (1, numChannels));
 
             // --- Salida. Con todo en su valor neutro, la señal no pasa por ninguna operación.
             float out[maxChannels] = { ducked[0], ducked[1] };
@@ -477,9 +483,9 @@ private:
     Spectra spectra;
     RingMod ringMod;
     CorrelationMeter meter;
-    AlignCapture capture;
+    AlignCapture capture, processedCapture;
     TriggerMode lastMode = TriggerMode::sync;
-    bool adaptiveWasOn = false, alignActive = false;
+    bool adaptiveWasOn = false;
 
     std::array<StageEngine, numStages> stages;
     std::array<ShapeTable, factory::count> factoryTables;
@@ -489,7 +495,7 @@ private:
     DelayLine sidechainDelay;
     std::array<DelayLine, maxChannels> plainDelay, iDelay, qDelay;
     std::array<HilbertNetwork, maxChannels> hilbert;
-    std::array<FadingDelay, maxChannels> alignDelay;
+    std::array<GlidingDelay, maxChannels> alignDelay;
     std::array<ThreeBandSplitter, maxChannels> splitter;
 
     std::array<PendingTrigger, maxPending> pending;

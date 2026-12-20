@@ -1,0 +1,36 @@
+﻿[PASS] idénticas y alineadas: dice que ya suman y no cambia nada  Delay 0.000 ms, normal, fase 0.0°, coherencia 1.000 → 1.000 | Auto: ya suman bien (coherencia 1,000)
+[PASS] idénticas e invertidas: invierte, sin retardo  Delay 0.000 ms, invertido, fase 0.0°, coherencia -1.000 → 1.000 | Auto: 0,00 ms · invertido coherencia -1,000 → 1,000
+[PASS] idénticas, bajo adelantado 0.01 ms: no toca nada  Delay 0.000 ms, normal, fase 0.0°, coherencia 1.000 → 1.000 | Auto: ya suman bien (coherencia 1,000)
+[PASS] idénticas, bajo adelantado 0.50 ms: lo retrasa justo eso  Delay 0.500 ms, normal, fase 0.0°, coherencia 0.965 → 1.000 | Auto: 0,50 ms coherencia 0,961 → 1,000
+[PASS] idénticas, bajo adelantado 1.00 ms: lo retrasa justo eso  Delay 1.000 ms, normal, fase 0.0°, coherencia 0.865 → 1.000 | Auto: 1,00 ms coherencia 0,848 → 1,000
+[PASS] idénticas, bajo adelantado 3.70 ms: lo retrasa justo eso  Delay 3.700 ms, normal, fase 0.0°, coherencia -0.183 → 1.000 | Auto: 3,70 ms coherencia -0,231 → 1,000
+[PASS] idénticas, bajo adelantado 8.25 ms: lo retrasa justo eso  Delay 8.250 ms, normal, fase 0.0°, coherencia -0.384 → 1.000 | Auto: 8,25 ms coherencia -0,341 → 1,000
+[PASS] idénticas, bajo adelantado 15.00 ms: lo retrasa justo eso  Delay 15.000 ms, normal, fase 0.0°, coherencia 0.270 → 1.000 | Auto: 15,00 ms coherencia 0,269 → 1,000
+[PASS] idénticas, bajo adelantado 19.50 ms: lo retrasa justo eso  Delay 19.500 ms, normal, fase 0.0°, coherencia 0.246 → 1.000 | Auto: 19,50 ms coherencia 0,222 → 1,000
+[PASS] idénticas, adelantado 2,4 ms e invertido: retrasa e invierte (dos correcciones distintas)  Delay 2.400 ms, invertido, fase 0.0°, coherencia -0.345 → 1.000 | Auto: 2,40 ms · invertido coherencia -0,292 → 1,000
+[PASS] bajo 4 ms tarde: lo detecta y solo mejora la suma en graves  Delay 1.590 ms, invertido, fase 0.0°, coherencia -0.287 → 0.546 | Auto: 1,59 ms · invertido coherencia -0,318 → 0,541
+[PASS] pulsar Auto a mitad de un kick: espera al siguiente golpe  Delay 5.000 ms, normal, fase 0.0°, coherencia -0.498 → 1.000 | Auto: 5,00 ms coherencia -0,498 → 1,000
+[PASS] kick de ataque lento (15 ms): encuentra los 3 ms  Delay 3.000 ms, normal, fase 0.0°, coherencia 0.174 → 1.000 | Auto: 3,00 ms coherencia 0,146 → 1,000
+[PASS] con Fase girada a 90°: la vuelve a 0 y alinea  Delay 5.000 ms, normal, fase 0.0°, coherencia 0.846 → 1.000 | Auto: 5,00 ms coherencia 0,851 → 1,000
+[PASS] kick + bajo pluck 60 Hz en contrafase: invierte, sin un retardo largo  Delay 0.000 ms, invertido, fase 0.0°, coherencia -0.381 → 0.381 | Auto: 0,00 ms · invertido coherencia -0,375 → 0,369
+[PASS] kick + pluck 6 ms detrás: mejora de verdad o no toca nada  Delay 0.000 ms, invertido, fase 0.0°, coherencia -0.391 → 0.391 | Auto: 0,00 ms · invertido coherencia -0,398 → 0,398
+[PASS] kick + bajo sostenido de 50 Hz: corrige la fase en graves con menos de media onda  Delay 6.170 ms, normal, fase 0.0°, coherencia -0.151 → 0.350 | Auto: 6,17 ms coherencia -0,147 → 0,328
+[PASS] bajo de 97,3 Hz sin relación estable: no aplica nada  Delay 0.000 ms, normal, fase 0.0°, coherencia -0.014 → -0.014 | Auto: sin relación de fase clara
+[PASS] ruido grave sin relación: no aplica nada  Delay 0.000 ms, normal, fase 0.0°, coherencia 0.023 → 0.023 | Auto: sin relación de fase clara
+[PASS] bajo sin graves: lo dice y no toca nada  Delay 0.000 ms, normal, fase 0.0°, coherencia 0.001 → 0.001 | Auto: el bajo no suena con el kick
+[PASS] sidechain en silencio: no llega ningún kick  Delay 0.000 ms, normal, fase 0.0°, coherencia 0.000 → 0.000 | Auto: no llega ningún kick
+[PASS] sidechain desconectado: no llega ningún kick  Delay 0.000 ms, normal, fase 0.0°, coherencia 1.000 → 1.000 | Auto: no llega ningún kick
+[PASS] sidechain casi inaudible (-70 dB): no llega ningún kick  Delay 0.000 ms, normal, fase 0.0°, coherencia 1.000 → 1.000 | Auto: no llega ningún kick
+[PASS] proyecto parado: Auto termina solo y avisa  3.1 s | Auto: no llega ningún kick
+[PASS] plugin sin preparar: Auto se suelta solo  
+[PASS] 44100 Hz, bloques de 64: 6,3 ms e invertido  Delay 6.300 ms, invertido, fase 0.0°, coherencia 0.545 → 1.000 | Auto: 6,30 ms · invertido coherencia 0,506 → 1,000
+[PASS] 44100 Hz, bloques de 441: 6,3 ms e invertido  Delay 6.300 ms, invertido, fase 0.0°, coherencia 0.545 → 1.000 | Auto: 6,30 ms · invertido coherencia 0,506 → 1,000
+[PASS] 44100 Hz, bloques de 2048: 6,3 ms e invertido  Delay 6.300 ms, invertido, fase 0.0°, coherencia 0.545 → 1.000 | Auto: 6,30 ms · invertido coherencia 0,506 → 1,000
+[PASS] 48000 Hz, bloques de 64: 6,3 ms e invertido  Delay 6.300 ms, invertido, fase 0.0°, coherencia 0.545 → 1.000 | Auto: 6,30 ms · invertido coherencia 0,506 → 1,000
+[PASS] 48000 Hz, bloques de 441: 6,3 ms e invertido  Delay 6.300 ms, invertido, fase 0.0°, coherencia 0.545 → 1.000 | Auto: 6,30 ms · invertido coherencia 0,506 → 1,000
+[PASS] 48000 Hz, bloques de 2048: 6,3 ms e invertido  Delay 6.300 ms, invertido, fase 0.0°, coherencia 0.545 → 1.000 | Auto: 6,30 ms · invertido coherencia 0,506 → 1,000
+[PASS] 96000 Hz, bloques de 64: 6,3 ms e invertido  Delay 6.300 ms, invertido, fase 0.0°, coherencia 0.545 → 1.000 | Auto: 6,30 ms · invertido coherencia 0,506 → 1,000
+[PASS] 96000 Hz, bloques de 441: 6,3 ms e invertido  Delay 6.300 ms, invertido, fase 0.0°, coherencia 0.545 → 1.000 | Auto: 6,30 ms · invertido coherencia 0,506 → 1,000
+[PASS] 96000 Hz, bloques de 2048: 6,3 ms e invertido  Delay 6.300 ms, invertido, fase 0.0°, coherencia 0.545 → 1.000 | Auto: 6,30 ms · invertido coherencia 0,506 → 1,000
+
+TODO CORRECTO (0 fallos)

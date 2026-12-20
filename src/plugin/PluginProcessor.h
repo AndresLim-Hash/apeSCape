@@ -22,8 +22,20 @@ public:
     ape::MeterReadings getMeters() const noexcept { return engine.meters(); }
     void requestTruePeak (bool wanted) noexcept { engine.requestTruePeak (wanted); }
 
-    /** Último resultado del ajuste automático (Auto). */
-    ape::AutoAlignResult getLastAutoAlign() const noexcept { return lastAutoAlign; }
+    /** Auto (Alineación): en qué está y qué salió la última vez. Todo en el hilo de mensajes. */
+    struct AutoAlignReport
+    {
+        bool running = false;
+        ape::AlignStatus status = ape::AlignStatus::none;
+        ape::AlignEstimate estimate;          // el análisis (propuesta, nivel, relación temporal, fase en graves...)
+        bool applied = false;                 // la corrección se aplicó y se quedó
+        float delayMs = 0.0f;                 // lo que quedó puesto
+        bool invert = false;
+        float before = 0.0f, after = 0.0f;    // coherencia en graves medida a la salida, antes y después
+        bool measuredAfter = false;
+        juce::String summary, detail;         // para la etiqueta (corto) y su explicación (largo)
+    };
+    const AutoAlignReport& getLastAutoAlign() const noexcept { return autoReport; }
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override { traceSummary ("release"); }
@@ -152,8 +164,20 @@ private:
     std::vector<float> kickHistory { 0.0f };
     int kickWrite = 0, waveWrite = 0;
     double freePpq = 0.0, lastBpm = 120.0;
-    bool autoAlignPending = false;
-    ape::AutoAlignResult lastAutoAlign;
+    // Auto: grabar golpes -> analizar -> aplicar -> volver a medir (y deshacer si no mejoró).
+    enum class AutoStage { idle, capturing, verifying };
+    AutoStage autoStage = AutoStage::idle;
+    double autoStageStartedMs = 0.0, autoRawDoneMs = 0.0;
+    float autoPreviousDelay = 0.0f, autoPreviousPhase = 0.0f;
+    bool autoPreviousInvert = false;
+    AutoAlignReport autoReport;
+    void autoAlignTick();
+    void finishAutoAlign (ape::AlignStatus status);
+    bool audioStalled (double nowMs);
+    std::atomic<juce::int64> audioSamplesProcessed { 0 };
+    juce::int64 autoLastAudioCount = 0;
+    double autoLastAudioMs = 0.0;
+    void setParameterFromUi (const char* paramId, float value);
 
     static constexpr int maxNotesPerBlock = 256;
     std::array<ape::NoteEvent, maxNotesPerBlock> noteEvents;

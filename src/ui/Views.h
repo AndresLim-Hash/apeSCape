@@ -868,8 +868,8 @@ class CorrelationLamp : public juce::Component, public juce::SettableTooltipClie
 public:
     CorrelationLamp()
     {
-        setTooltip (Theme::u8 ("Coherencia entre el kick y el bajo por debajo de 200 Hz. +1: se suman. -1: se cancelan. "
-                               "Cerca de 0: no hay relación estable. Necesita el kick en el sidechain."));
+        setTooltip (Theme::u8 ("Coherencia entre el kick y el bajo por debajo de 200 Hz, medida solo mientras suena el kick. +1: se suman. "
+                               "-1: se cancelan. Cerca de 0: no hay relación estable. Necesita el kick en el sidechain."));
     }
 
     void setValue (float newValue)
