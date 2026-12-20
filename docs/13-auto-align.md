@@ -132,6 +132,15 @@ o adelantado 2,5 ms acaba igual de bien, y que si cambia algo la mejora es real.
 - **Kick y su capa de sub** (el mismo kick filtrado a 150 Hz, 3,3 ms antes y en contrafase): lo reconoce como el mismo sonido en
   graves, invierte y alinea (1,71 ms: el filtro retrasa sus graves ~1,5 ms) → coherencia 0,997.
 
+### Ableton Live 12 Suite, en tiempo real (2026-12-20)
+Versión instalada con su instalador; Ableton a 48 kHz (MME, salida Bluetooth, búfer de 4096 muestras). Dos pistas de audio sin Warp;
+apeSCape en la del bajo con «Sidechain: 3-A kick 120, Post FX». Se lanzó la escena y se pulsó Auto en la ventana del plugin.
+- **Kick sintético + el mismo kick 3,7 ms antes e invertido:** Auto puso **3,70 ms e invertido**; la luz pasó de -0,14 a +1,00;
+  la etiqueta: «Auto: 3,70 ms · invertido, coherencia 0,231 → 1,000» (banda ancha, comprobado tras aplicar).
+- **Kick real + 808 real (105 BPM):** «escuchando… 7/8» durante la escucha; resultado **0,00 ms e invertido**, «coherencia -0,230 →
+  0,182», lo mismo que en las pruebas sin DAW. Captura: `docs/capturas/ableton_auto_808.jpg`.
+- **Clip ya terminado (sidechain en silencio):** «Auto: no llega ningún kick» a los 4 s, sin tocar nada.
+
 ### Resto
 - Pruebas del núcleo, de salida, de compatibilidad con DAW (incluidas las reservas de memoria en el hilo de audio) y de interfaz:
   todas pasan, también con AddressSanitizer (`build_asan.bat`, que ahora incluye `ApeAlignTests rapido`). Validador de Steinberg:
@@ -141,7 +150,7 @@ o adelantado 2,5 ms acaba igual de bien, y que si cambia algo la mejora es real.
   (`research/measurements/bench_auto_align.txt`).
 
 ## 5. Límites conocidos
-- **No probado aún dentro de Ableton Live en tiempo real.** Las pruebas usan el procesador real con el temporizador real, pero no un DAW.
+- Probado en Ableton Live 12 (Windows) con un solo dispositivo de audio y búfer grande; no en otros DAW ni en macOS.
 - Kick y bajo distintos: el criterio es la suma en graves mientras suena el kick; cada milisegundo de retardo cuesta 0,01. Es una
   decisión de diseño (preferir no mover el bajo en el tiempo), no una medida.
 - Un 808 largo que se solapa con el siguiente (sin bajar de nivel entre golpes) puede no dar ataques claros: Auto diría «no llega ningún kick».
