@@ -231,21 +231,32 @@ el audio con unos milisegundos de adelanto, que se declaran al DAW como latencia
   que mejor suma en graves mientras suena el kick, con el menor retardo posible (un retardo largo cambiaría el ritmo del bajo).</li>
   <li>Aplica la corrección, vuelve a medir con 4 golpes más y, si no ha mejorado de verdad, la deshace.</li>
 </ol>
+<p>Auto mide <b>lo que suena</b> (la salida, con el ducking, el multibanda y la mezcla) y cambia el Delay y la polaridad respecto a lo
+que ya haya puesto. Si cada golpe pide una fase distinta (el bajo cambia de nota o su oscilador va libre), lo dice y remite a
+<b>Adaptive</b>, que corrige golpe a golpe.</p>
 <p>Auto no toca nada, y lo dice en la etiqueta de debajo, si no llega ningún kick, si una de las dos señales no tiene graves, si la
 relación cambia de un golpe a otro o si ni la mejor corrección haría que sumen de forma apreciable. Deja el ratón sobre esa etiqueta
 para ver la explicación completa del resultado.</p>
-<div class="tip"><b>Qué esperar.</b> Con un 808 o un bajo que sigue la nota del kick, Auto suele encontrar una corrección clara (a menudo,
-invertir). Con una línea de bajo que cambia de nota en cada golpe no existe una fase fija entre los dos, y lo normal es que Auto diga
-que no hay relación clara: es la respuesta correcta, no un fallo. Para esos casos sirve más el ducking de las etapas.</div>
+<div class="tip"><b>Qué esperar.</b> Con un 808 o un bajo que repite nota y empieza igual en cada golpe, Auto encuentra un ajuste
+fijo. Con una línea de bajo que cambia de nota, o un bajo de oscilador libre, no existe una fase fija entre los dos: Auto lo dice y lo
+que corrige es <b>Adaptive</b>, golpe a golpe.</div>
 <p>El bajo que llega <b>tarde</b> respecto al kick no se puede adelantar sin añadir latencia: Auto lo detecta, lo dice y solo propone lo
 que mejore la suma en graves dentro del rango.</p>
 
 <h2>9. Interacción: Adaptive, Spectra y RingMod</h2>
 <p>Solo uno a la vez. Los tres necesitan el kick en el sidechain.</p>
 <h3>Adaptive</h3>
-<p>Cuando el bajo cambia de nota, su fase respecto al kick cambia. Adaptive mira un tramo por adelantado y, mientras el
-bajo está abajo, gira su fase para que al volver sume con el kick. <b>Anticipación</b> (20 a 200 ms; 100 de inicio) es el
-tramo que mira, y es latencia que se declara al DAW. Con valores cortos la corrección es menos fiable.</p>
+<p><b>Corrige la fase golpe a golpe</b>: es lo que hay que usar cuando el bajo cambia de nota o su oscilador no empieza siempre
+igual (Auto pone un solo ajuste para toda la canción). En cada golpe mira por adelantado kick y bajo, calcula el giro de fase que
+más los suma donde suenan los dos y lo aplica cuando el bajo vuelve del ducking (o en el golpe, si la etapa 1 apenas lo baja).
+El giro se desliza, sin cambios bruscos de volumen.</p>
+<p><b>Anticipación</b> (20 a 200 ms; 100 de inicio) es lo que mira por adelantado, y es latencia que se declara al DAW (la compensa).
+Con más anticipación acierta mejor cuando la nota del bajo no es la del kick.</p>
+<div class="note"><b>Límite físico.</b> Si la nota del bajo no es la del kick, su fase relativa gira sola (41 Hz contra un kick de 50 Hz:
+una vuelta cada 110 ms). Ningún giro puede tenerlos en fase todo el rato: Adaptive los alinea donde más coinciden. Con la misma nota
+que el kick la alineación es casi completa.</div>
+<p>Con Adaptive el bajo pasa siempre por la red de fase (no cambia el nivel de ninguna frecuencia; un impulso sale hasta 3 muestras
+más tarde), también la parte original de la Mezcla, para que las dos sumen sin filtro de peine.</p>
 <h3>Spectra</h3>
 <p>En vez de bajar todo el bajo, baja solo las frecuencias que ocupa el kick en cada momento. No añade latencia.</p>
 <table>

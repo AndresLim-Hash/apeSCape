@@ -290,18 +290,27 @@ void routingTests (double rate)
     params.mix = 0.5f;
     check (std::abs (run (rate, params, { dc, dc })[0][(size_t) ducked] - 0.25f) < 1.0e-4f, "Mezcla 50 %: en el fondo del ducking queda la mitad de la señal");
 
-    // Con latencia (Adaptive, 100 ms) la señal original de la mezcla sale alineada con la procesada: un solo impulso.
+    // Con latencia (Adaptive, 100 ms) la señal original de la mezcla sale alineada con la procesada. Con Adaptive las dos pasan
+    // por la red de fase (sin giro si no hay kick): la mezcla al 50 % es exactamente la procesada, sin filtro de peine, y el
+    // impulso sale en su sitio (retrasado lo que se declara).
     ape::EngineParams delayed;
     delayed.interaction = ape::Interaction::adaptive;
-    delayed.mix = 0.5f;
     std::vector<float> impulse ((size_t) rate, 0.0f);
     impulse[1000] = 1.0f;
     int latency = 0;
-    const auto mixed = run (rate, delayed, { impulse, impulse }, &latency)[0];
-    int count = 0;
-    for (const float v : mixed)
-        count += std::abs (v) > 0.01f ? 1 : 0;
-    check (count == 1 && std::abs (mixed[(size_t) (1000 + latency)] - 1.0f) < 1.0e-5f, "Mezcla con latencia: original y procesada salen alineadas", count);
+    const auto wet = run (rate, delayed, { impulse, impulse }, &latency)[0];
+    delayed.mix = 0.5f;
+    const auto mixed = run (rate, delayed, { impulse, impulse })[0];
+    double worst = 0.0;
+    size_t peak = 0;
+    for (size_t n = 0; n < mixed.size(); ++n)
+    {
+        worst = std::max (worst, (double) std::abs (mixed[n] - wet[n]));
+        if (std::abs (mixed[n]) > std::abs (mixed[peak]))
+            peak = n;
+    }
+    check (worst < 1.0e-5 && peak >= (size_t) (1000 + latency) && peak < (size_t) (1000 + latency) + 48,
+           "Mezcla con latencia: original y procesada salen alineadas (sin filtro de peine)", worst);
 
     // Nivel de salida.
     ape::EngineParams gain;

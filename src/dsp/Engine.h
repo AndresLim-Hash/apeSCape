@@ -358,9 +358,13 @@ public:
                 dry[c] = y;
                 if (rotating)
                 {
-                    const float rotated = cosAngle * (totalDelay > 0 ? iDelay[(size_t) c].process ((float) inPhase[c], totalDelay) : (float) inPhase[c])
-                                        + sinAngle * (totalDelay > 0 ? qDelay[(size_t) c].process ((float) quadrature[c], totalDelay) : (float) quadrature[c]);
-                    y += rotationMix * (rotated - y);
+                    const float iDelayed = totalDelay > 0 ? iDelay[(size_t) c].process ((float) inPhase[c], totalDelay) : (float) inPhase[c];
+                    const float qDelayed = totalDelay > 0 ? qDelay[(size_t) c].process ((float) quadrature[c], totalDelay) : (float) quadrature[c];
+                    y += rotationMix * (cosAngle * iDelayed + sinAngle * qDelayed - y);
+                    // Con Adaptive el bajo procesado pasa siempre por la red de fase: la parte original de la Mezcla también, sin
+                    // girar, para que las dos sumen sin filtro de peine.
+                    if (adaptiveOn)
+                        dry[c] = iDelayed;
                 }
                 y *= polarity;
                 // Siempre en la cadena: así tiene historia cuando se pide un retardo (no lee un búfer vacío) y puede

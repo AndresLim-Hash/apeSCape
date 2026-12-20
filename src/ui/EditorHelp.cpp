@@ -368,8 +368,9 @@ std::vector<Guide::Step> ApeScapeEditor::sectionSteps (int section)
                                         "que ocupa el kick. RingMod modula el bajo con el kick, muestra a muestra. Elige una en el menú para ver sus controles."),
                        fixedArea (interactionPanel) });
             else if (interaction == 1)
-                add ({ "Adaptive", u8 ("En cada golpe gira la fase del bajo para que sume con el kick mientras la etapa 1 lo tiene abajo; necesita una etapa 1 "
-                                       "profunda. Anticipación (20 a 200 ms) es su latencia: con 100 ms es fiable."), ids ({ "adapt_look" }) });
+                add ({ "Adaptive", u8 ("Corrige la fase golpe a golpe: mira cada golpe por adelantado y gira la fase del bajo para que sume con el kick, nota "
+                                       "a nota (Auto pone un ajuste fijo). Si la nota del bajo no es la del kick, solo puede alinearlos donde más "
+                                       "coinciden. Anticipación (20 a 200 ms) es su latencia; con 100 ms va bien."), ids ({ "adapt_look" }) });
             else if (interaction == 2)
             {
                 add ({ u8 ("Spectra: cuánto"), u8 ("Cantidad: cuánto se corta. Corte máx.: lo que baja la banda más fuerte del kick con Cantidad al 100 %. "

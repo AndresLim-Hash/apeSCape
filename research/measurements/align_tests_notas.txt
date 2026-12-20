@@ -1,0 +1,35 @@
+﻿       Fase en graves kick-bajo tal como suena (250 ms tras cada golpe; +1 en fase, -1 en contrafase), su techo con el mejor giro por golpe, y ganancia de la suma
+       misma nota (55 Hz), ataque en cada golpe                       sin nada -0.21 (peor -0.21, -0.3 dB) | techo por golpe 0.42 | Adaptive +0.42 (peor +0.41, +0.5 dB) | Auto +0.42 [Auto: 2,67 ms · invertido coherencia -0,243 → 0,431]
+         Auto por dentro: previsto 0.425, antes -0.243, coherencia por golpe 0.418, consistencia 1.000, golpes 8
+[PASS] Adaptive, misma nota (55 Hz), ataque en cada golpe: pone en fase cada golpe (cerca del techo) y el peor golpe mejora  -0.21 → 0.42 (techo 0.42, peor golpe -0.21 → 0.41)
+[PASS] Auto, misma nota (55 Hz), ataque en cada golpe: lo que aplica mejora lo que suena  -0.21 → 0.42 | Auto: 2,67 ms · invertido coherencia -0,243 → 0,431
+[PASS] Auto, misma nota (55 Hz), ataque en cada golpe: misma nota con la misma fase en cada golpe, la pone en fase (cerca del techo)  0.42 de 0.42
+       misma nota (55 Hz), oscilador libre                            sin nada +0.01 (peor -0.17, -0.0 dB) | techo por golpe 0.46 | Adaptive +0.42 (peor +0.39, +0.6 dB) | Auto +0.01 [Auto: la fase cambia en cada golpe: usa Adaptive]
+         Auto por dentro: previsto 0.012, antes 0.012, coherencia por golpe 0.468, consistencia 0.057, golpes 8
+[PASS] Adaptive, misma nota (55 Hz), oscilador libre: pone en fase cada golpe (cerca del techo) y el peor golpe mejora  0.01 → 0.42 (techo 0.46, peor golpe -0.17 → 0.39)
+[PASS] Auto, misma nota (55 Hz), oscilador libre: no aplica nada y remite a Adaptive  Auto: la fase cambia en cada golpe: usa Adaptive
+[PASS] Auto, misma nota (55 Hz), oscilador libre: dice que la fase cambia en cada golpe  Auto: la fase cambia en cada golpe: usa Adaptive
+       misma nota (50,3 Hz), oscilador libre                          sin nada -0.03 (peor -0.93, -0.2 dB) | techo por golpe 0.91 | Adaptive +0.83 (peor +0.81, +1.1 dB) | Auto -0.04 [Auto: la fase cambia en cada golpe: usa Adaptive]
+         Auto por dentro: previsto 0.126, antes 0.001, coherencia por golpe 0.861, consistencia 0.226, golpes 8
+[PASS] Adaptive, misma nota (50,3 Hz), oscilador libre: pone en fase cada golpe (cerca del techo) y el peor golpe mejora  -0.03 → 0.83 (techo 0.91, peor golpe -0.93 → 0.81)
+[PASS] Auto, misma nota (50,3 Hz), oscilador libre: no aplica nada y remite a Adaptive  Auto: la fase cambia en cada golpe: usa Adaptive
+[PASS] Auto, misma nota (50,3 Hz), oscilador libre: dice que la fase cambia en cada golpe  Auto: la fase cambia en cada golpe: usa Adaptive
+       melodía (55-41-49-65 Hz), una nota por golpe, ataque          sin nada -0.23 (peor -0.82, -0.3 dB) | techo por golpe 0.38 | Adaptive +0.29 (peor -0.08, +0.3 dB) | Auto +0.30 [Auto: 1,85 ms · invertido coherencia -0,216 → 0,276]
+         Auto por dentro: previsto 0.263, antes -0.216, coherencia por golpe 0.379, consistencia 0.809, golpes 8
+[PASS] Adaptive, melodía (55-41-49-65 Hz), una nota por golpe, ataque: pone en fase cada golpe (cerca del techo) y el peor golpe mejora  -0.23 → 0.29 (techo 0.38, peor golpe -0.82 → -0.08)
+[PASS] Auto, melodía (55-41-49-65 Hz), una nota por golpe, ataque: lo que aplica mejora lo que suena  -0.23 → 0.30 | Auto: 1,85 ms · invertido coherencia -0,216 → 0,276
+       melodía (55-41-49-65 Hz), una nota por golpe, oscilador libre sin nada +0.03 (peor -0.69, +0.0 dB) | techo por golpe 0.38 | Adaptive +0.30 (peor -0.19, +0.4 dB) | Auto +0.02 [Auto: la fase cambia en cada golpe: usa Adaptive]
+         Auto por dentro: previsto 0.200, antes 0.185, coherencia por golpe 0.384, consistencia 0.863, golpes 8
+[PASS] Adaptive, melodía (55-41-49-65 Hz), una nota por golpe, oscilador libre: pone en fase cada golpe (cerca del techo) y el peor golpe mejora  0.03 → 0.30 (techo 0.38, peor golpe -0.69 → -0.19)
+[PASS] Auto, melodía (55-41-49-65 Hz), una nota por golpe, oscilador libre: no aplica nada y remite a Adaptive  Auto: la fase cambia en cada golpe: usa Adaptive
+[PASS] Auto, melodía (55-41-49-65 Hz), una nota por golpe, oscilador libre: dice que la fase cambia en cada golpe  Auto: la fase cambia en cada golpe: usa Adaptive
+       melodía a corcheas, notas a contratiempo                      sin nada -0.15 (peor -0.64, -0.3 dB) | techo por golpe 0.49 | Adaptive +0.31 (peor -0.07, +0.4 dB) | Auto +0.19 [Auto: 0,00 ms · invertido coherencia -0,205 → 0,263]
+         Auto por dentro: previsto 0.205, antes -0.205, coherencia por golpe 0.469, consistencia 0.611, golpes 8
+[PASS] Adaptive, melodía a corcheas, notas a contratiempo: pone en fase cada golpe (cerca del techo) y el peor golpe mejora  -0.15 → 0.31 (techo 0.49, peor golpe -0.64 → -0.07)
+[PASS] Auto, melodía a corcheas, notas a contratiempo: lo que aplica mejora lo que suena  -0.15 → 0.19 | Auto: 0,00 ms · invertido coherencia -0,205 → 0,263
+       melodía, cada nota 20 ms antes del kick                       sin nada -0.22 (peor -0.78, -0.3 dB) | techo por golpe 0.38 | Adaptive +0.26 (peor -0.09, +0.3 dB) | Auto +0.29 [Auto: 2,17 ms · invertido coherencia -0,188 → 0,248]
+         Auto por dentro: previsto 0.237, antes -0.188, coherencia por golpe 0.348, consistencia 0.849, golpes 8
+[PASS] Adaptive, melodía, cada nota 20 ms antes del kick: pone en fase cada golpe (cerca del techo) y el peor golpe mejora  -0.22 → 0.26 (techo 0.38, peor golpe -0.78 → -0.09)
+[PASS] Auto, melodía, cada nota 20 ms antes del kick: lo que aplica mejora lo que suena  -0.22 → 0.29 | Auto: 2,17 ms · invertido coherencia -0,188 → 0,248
+
+TODO CORRECTO (0 fallos)

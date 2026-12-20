@@ -142,14 +142,15 @@ private:
     void decide (int window, float userAngle, GainAhead& gainAhead) noexcept
     {
         const int capacity = (int) kickI.size();
-        // Dos mitades de la ventana (la primera es la que sonará antes): su suma da la fase relativa en cada mitad.
-        std::complex<double> early, late;
+        // Cuatro cuartos de la ventana (el primero es el que sonará antes): su suma da la fase relativa en cada cuarto. Con
+        // cuartos se mide sin equivocarse de sentido un giro de hasta 20 Hz de diferencia entre bajo y kick (con 100 ms).
+        std::array<std::complex<double>, 4> part {};
         double sm = 0.0;
         for (int n = 0, index = writeIndex; n < window; ++n)       // n = 0 es la muestra más reciente: sonará dentro de `window`
         {
             const double gain = gainAhead (window - n);
             const std::complex<double> z (gain * kickI[(size_t) index], gain * kickQ[(size_t) index]);
-            (n < window / 2 ? late : early) += z;
+            part[(size_t) std::min (3, 3 - (4 * n) / window)] += z;
             sm += gain * magnitude[(size_t) index];
             if (--index < 0)
                 index = capacity - 1;
@@ -158,17 +159,20 @@ private:
         const double norm = sm * pi / 4.0;
         if (norm < 1.0e-9)
             return;                                                  // sin kick o sin bajo en el tramo: se deja como está
-        const auto seen = early + late;
+        const auto seen = part[0] + part[1] + part[2] + part[3];
 
-        // Lo que no se ve todavía: si la nota del bajo no es la del kick, su fase relativa sigue girando lo que giró de una
-        // mitad a la otra, y el peso baja lo que bajó (el kick se apaga). Se prolonga esa tendencia (serie geométrica) y se
-        // elige el giro que más suma en todo el golpe, no solo en la ventana.
+        // Lo que no se ve todavía: si la nota del bajo no es la del kick, su fase relativa sigue girando al ritmo que giró de
+        // un cuarto al siguiente, y el peso baja lo que bajó (el kick se apaga). Se prolonga esa tendencia (serie geométrica)
+        // y se elige el giro que más suma en todo el golpe, no solo en la ventana.
         auto total = seen;
-        if (std::abs (early) > 1.0e-12 && std::abs (late) > 1.0e-12)
+        std::complex<double> turn;
+        for (size_t q = 1; q < part.size(); ++q)
+            turn += part[q] * std::conj (part[q - 1]);               // giro entre cuartos seguidos, ponderado por su peso
+        if (std::abs (turn) > 1.0e-18 && std::abs (part[0]) > 1.0e-12 && std::abs (part[3]) > 1.0e-12)
         {
-            const double decay = std::min (0.5, std::abs (late) / std::abs (early));      // como mucho: el kick se apaga
-            const auto step = decay * (late / std::abs (late)) * std::conj (early / std::abs (early));      // giro y caída por media ventana
-            total = early + late / (1.0 - step);
+            const double decay = std::min (0.7, std::pow (std::abs (part[3]) / std::abs (part[0]), 1.0 / 3.0));   // por cuarto
+            const auto step = decay * turn / std::abs (turn);
+            total = seen + part[3] * step / (1.0 - step);
         }
         const double manual = (std::cos (userAngle) * seen.real() + std::sin (userAngle) * seen.imag()) / norm;
         const double best = std::abs (seen) / norm;

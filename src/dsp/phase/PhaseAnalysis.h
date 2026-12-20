@@ -83,7 +83,8 @@ inline constexpr double windowBeforeMs = 2.0, windowMs = 250.0, maxLagMs = 20.0;
 inline constexpr double minLevel = 1.0e-3;                 // -60 dBFS RMS en graves
 inline constexpr double minCoherence = 0.2;                // por debajo, sumar «mejor» es inapreciable
 inline constexpr double minImprovement = 0.05;            // en graves
-inline constexpr double perHitVaries = 0.4;               // coherencia por golpe a partir de la cual «cambia en cada golpe»
+inline constexpr double perHitVaries = 0.3;               // coherencia por golpe a partir de la cual «cambia en cada golpe»
+inline constexpr double alreadyGood = 0.3;                // «ya suman bien» solo si lo que suena llega a esto
 inline constexpr double minVerified = 0.15;               // al comprobar en graves: tienen que sumar, no solo cancelarse menos
 inline constexpr double minImprovementBroad = 0.005;      // en banda ancha (misma señal): 0,5 ms ya es un filtro de peine audible
 inline constexpr double delayCostPerMs = 0.01;             // un retardo de 10 ms tiene que ganar 0,1 de coherencia
@@ -493,7 +494,8 @@ inline AlignEstimate estimateAlignment (const AlignCapture& heard, double curren
         e.status = AlignStatus::inconsistent;
     else if (e.broadbandDecides() ? e.predictedBroad < e.measuredBeforeBroad + minImprovementBroad
                                   : e.predicted < e.measuredBefore + minImprovement)
-        e.status = AlignStatus::alreadyAligned;
+        // No hay nada mejor que aplicar; pero si lo que suena es flojo, no es que «ya sumen bien»: no hay relación fija.
+        e.status = e.broadbandDecides() || e.measuredBefore >= alreadyGood ? AlignStatus::alreadyAligned : AlignStatus::noRelation;
     else
         e.status = AlignStatus::ok;
     // Si un ajuste fijo no aporta y cada golpe sí tiene relación (con su propio giro), el bajo cambia de fase de golpe a golpe:

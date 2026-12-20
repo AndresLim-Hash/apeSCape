@@ -485,13 +485,13 @@ void ApeScapeEditor::buildInteractionPanel()
                          "RingMod: el kick modula el bajo, muestra a muestra.\n\nLos tres necesitan el kick en el sidechain."), juce::dontSendNotification);
     groups[interactionOff].push_back (&offText);
 
-    groups[adaptiveGroup].push_back (&knob (R (x, y + 36, 76, 96), "adapt_look", "Anticip.", "Cuánto mira Adaptive hacia delante, de 20 a 200 ms: es su latencia. Con 100 ms es fiable; con menos puede corregir mal "
-                                                                                             "si el kick y el bajo no comparten frecuencia.", colour));
+    groups[adaptiveGroup].push_back (&knob (R (x, y + 36, 76, 96), "adapt_look", "Anticip.", "Cuánto mira Adaptive hacia delante en cada golpe, de 20 a 200 ms: es su latencia (el DAW la compensa). Más anticipación "
+                                                                                             "ve más del golpe y acierta mejor cuando la nota del bajo no es la del kick; con 100 ms va bien.", colour));
     auto& adaptiveText = put<juce::Label> (R (x + 82, y + 40, w - 82, 150));
     adaptiveText.setFont (Theme::font (11.5f));
     adaptiveText.setColour (juce::Label::textColourId, Theme::dim);
     adaptiveText.setJustificationType (juce::Justification::topLeft);
-    adaptiveText.setText (u8 ("En cada golpe gira la fase del bajo para que sume con el kick, mientras la etapa 1 lo tiene abajo.\n\nNecesita el kick en el sidechain y una etapa 1 profunda."),
+    adaptiveText.setText (u8 ("En cada golpe mira por adelantado kick y bajo y gira la fase del bajo para que sumen: sigue cada nota.\n\nCambia el giro cuando el bajo vuelve del ducking. Necesita el kick en el sidechain."),
                           juce::dontSendNotification);
     groups[adaptiveGroup].push_back (&adaptiveText);
 

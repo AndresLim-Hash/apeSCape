@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <new>
 #include <random>
+#include <string>
 #include <thread>
 
 // --- Contador de reservas de memoria hechas con `new` mientras se procesa audio.
@@ -303,7 +304,11 @@ void testLatency()
                     if (std::abs (rig.captured[i]) > std::abs (rig.captured[at]))
                         at = i;
                 const int measured = (int) at - 1000;
-                check (measured == declared && std::abs (rig.captured[at]) > 0.5f,
+                // Con Adaptive el bajo pasa siempre por la red de fase (un pasa-todo): no añade latencia, pero el pico de un
+                // impulso sale hasta 3 muestras después (retrasa algo más unas frecuencias que otras). Nunca antes.
+                const bool viaPhaseNetwork = std::string (c.name).find ("Adaptive") != std::string::npos;
+                const bool inPlace = viaPhaseNetwork ? measured >= declared && measured <= declared + 3 : measured == declared;
+                check (inPlace && std::abs (rig.captured[at]) > (viaPhaseNetwork ? 0.3f : 0.5f),
                        juce::String (bypass ? "bypass" : "latencia") + (warmup > 0.0 ? " en marcha" : " recién preparado") + " a "
                            + juce::String (rate, 0) + ": " + c.name,
                        "declarada " + juce::String (declared) + ", medida " + juce::String (measured));

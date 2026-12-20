@@ -149,7 +149,65 @@ apeSCape en la del bajo con «Sidechain: 3-A kick 120, Post FX». Se lanzó la e
 - CPU por defecto: 0,42 % de un núcleo (antes 0,35 %), por tener el Delay siempre en la cadena y el indicador siguiendo al kick
   (`research/measurements/bench_auto_align.txt`).
 
-## 5. Límites conocidos
+## 5. Bajos con melodía y fase golpe a golpe (2026-12-20, segunda parte)
+
+El usuario vio que con un bajo que cambia de nota no funcionaba, y que a veces tampoco con un bajo que repetía nota. Se midió
+con el plugin real y bajos sintéticos (`ApeAlignTests notas`, `research/measurements/align_tests_notas.txt`) con una medida
+nueva: la **fase en graves ponderada por lo que suenan los dos a la vez**, +1 en fase y -1 en contrafase. La coherencia normalizada
+por energías castiga que el ducking quite el bajo al principio del golpe aunque estén en fase. También se calcula el **techo**:
+el mejor giro de fase constante en cada golpe, lo máximo que puede dar una corrección por golpe.
+
+### Causas
+- **Límite físico.** Si la nota del bajo no es la del cuerpo del kick (50 Hz), su diferencia de fase gira sola (41 Hz: una vuelta
+  cada 110 ms). Ningún ajuste puede tenerlos en fase todo el golpe; el techo con melodías es 0,38–0,49.
+- **Auto** pone un único ajuste: con melodías no puede servir. Además medía el ataque del kick sin ducking, no lo que suena: con
+  la misma nota a 55 Hz «corregía» (-0,31 → 0,46 en su medida) y lo que sonaba apenas cambiaba (-0,21 → -0,13).
+- **Bajo de oscilador libre** (misma nota, fase distinta en cada golpe): ningún ajuste fijo vale; Auto decía «sin relación».
+- **Adaptive** (la función para esto) tenía: su medida sin acotar (dos senos en fase daban 2,47, así que sus umbrales no
+  significaban lo que decían); conmutaba entre el bajo directo y el bajo girado (que en graves tienen fases distintas); al girar 180°
+  interpolaba seno y coseno y vaciaba el bajo a mitad de camino; solo actuaba si la etapa 1 bajaba el bajo más de 20 dB; y solo
+  veía su ventana de anticipación, sin tener en cuenta que la fase sigue girando después.
+
+### Cambios
+- **Adaptive** (`src/dsp/adaptive/Adaptive.h`): detecta cada golpe del kick, decide cuando el bajo vuelve del ducking (10 % de lo
+  que bajó; en el golpe si apenas baja), con la medida normalizada a ±1; mide el giro de la fase en cuatro cuartos de la ventana y
+  lo prolonga (con el decaimiento del kick) para elegir el giro que mejor suma en todo el golpe; con Adaptive el bajo pasa siempre
+  por la red de fase, y la parte original de la Mezcla también (sin filtro de peine); el giro se desliza por el camino corto
+  (media vuelta en 10 ms) sin perder volumen. Un impulso sale hasta 3 muestras más tarde por la red (pasa-todo), sin latencia nueva.
+- **Auto**: mide la salida del plugin antes del Ceiling (lo que suena, con ducking, multibanda y mezcla), en 250 ms tras cada golpe,
+  con la fase ponderada; propone un **cambio** sobre lo que ya hay (también puede acortar el Delay) y respeta la Fase manual. Si cada
+  golpe tiene relación pero distinta, dice «la fase cambia en cada golpe: usa Adaptive»; «ya suman bien» solo si lo que suena llega a 0,3.
+- **La luz** mide lo mismo que Auto: lo que suena.
+
+### Resultados (fase en graves, 250 ms tras cada golpe; etapa 1 Clásica al 100 %)
+| Bajo | Sin nada | Techo | Adaptive (peor golpe) | Auto |
+|---|---|---|---|---|
+| Misma nota 55 Hz, ataque en cada golpe | -0,21 | 0,42 | 0,42 (0,41) | 2,67 ms e invierte → **0,42** |
+| Misma nota 55 Hz, oscilador libre | 0,01 | 0,46 | 0,42 (0,39) | «usa Adaptive» |
+| Misma nota 50,3 Hz, oscilador libre | -0,03 | 0,91 | 0,83 (0,81) | «usa Adaptive» |
+| Melodía 41–73 Hz, una nota por golpe, ataque | -0,23 | 0,38 | 0,29 (-0,08; sin nada -0,82) | 1,85 ms e invierte → 0,30 |
+| La misma melodía, oscilador libre | 0,03 | 0,38 | 0,30 (-0,19; sin nada -0,69) | «usa Adaptive» |
+| Melodía a corcheas, notas a contratiempo | -0,15 | 0,49 | 0,31 (-0,07) | invierte → 0,19 |
+| Melodía, cada nota 20 ms antes del kick | -0,22 | 0,38 | 0,26 (-0,09) | 2,17 ms e invierte → 0,29 |
+
+Con material real (`ApeAlignTests real`, loops de Splice del usuario; fase en graves, sin Adaptive → con Adaptive, techo, peor golpe):
+
+| Pareja | Sin → con Adaptive | Techo | Peor golpe |
+|---|---|---|---|
+| Synth bass 120 + kick | 0,05 → 0,19 | 0,36 | -0,34 → -0,19 |
+| Bajo house 128 + kick | 0,05 → 0,16 | 0,36 | -0,67 → -0,31 |
+| Synth bass 125 + kick | -0,01 → 0,10 | 0,26 | -0,66 → -0,25 |
+| 808 105 + kick | -0,12 → 0,11 | 0,40 | -0,59 → -0,70 (un golpe algo peor) |
+| Bajo eléctrico 120 + kick | 0,04 → 0,04 (no hace nada) | 0,21 | -0,45 → -0,32 |
+
+Con bajos reales el margen es pequeño (techos de 0,2 a 0,4: sus notas casi nunca son la del kick) y Adaptive gana entre un tercio
+y la mitad de él; en el 808, un golpe acaba 0,11 peor que sin él. La comprobación exige no empeorar la media, mejorarla si hay
+margen (techo de 0,3 o más) y que ningún golpe acabe más de 0,15 peor.
+
+Las 18 comprobaciones de `ApeAlignTests notas` pasan: Adaptive mejora al menos 0,2, llega al 60 % del techo (80 % con la misma
+nota) y su peor golpe es mejor que sin él; lo que aplica Auto mejora lo que suena; con oscilador libre remite a Adaptive.
+
+## 6. Límites conocidos
 - Probado en Ableton Live 12 (Windows) con un solo dispositivo de audio y búfer grande; no en otros DAW ni en macOS.
 - Kick y bajo distintos: el criterio es la suma en graves mientras suena el kick; cada milisegundo de retardo cuesta 0,01. Es una
   decisión de diseño (preferir no mover el bajo en el tiempo), no una medida.
