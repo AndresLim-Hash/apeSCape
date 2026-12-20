@@ -204,6 +204,12 @@ Con bajos reales el margen es pequeño (techos de 0,2 a 0,4: sus notas casi nunc
 y la mitad de él; en el 808, un golpe acaba 0,11 peor que sin él. La comprobación exige no empeorar la media, mejorarla si hay
 margen (techo de 0,3 o más) y que ningún golpe acabe más de 0,15 peor.
 
+En Ableton Live 12, en tiempo real (versión instalada, kick sintético a 120 BPM, clips sin Warp, sidechain desde la pista del kick):
+con la misma nota a 55 Hz y la misma fase en cada golpe, Auto puso «2,67 ms · invertido, coherencia -0,243 → 0,431», igual que en
+las pruebas; con la melodía de oscilador libre dijo «la fase cambia en cada golpe: usa Adaptive» y no tocó nada
+(`docs/capturas/ableton_auto_usa_adaptive.jpg`). En esta sesión los clics de ratón no llegaban a la ventana del plugin y se pulsó
+Auto por accesibilidad; no se pudo cambiar Interacción a Adaptive desde el ratón, así que Adaptive no se ha escuchado en Ableton.
+
 Las 18 comprobaciones de `ApeAlignTests notas` pasan: Adaptive mejora al menos 0,2, llega al 60 % del techo (80 % con la misma
 nota) y su peor golpe es mejor que sin él; lo que aplica Auto mejora lo que suena; con oscilador libre remite a Adaptive.
 
