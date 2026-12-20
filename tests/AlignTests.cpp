@@ -223,7 +223,7 @@ std::vector<float> shifted (const std::vector<float>& x, double samples, float g
 
 // --- Bajos con melodía y bajos de nota fija: ¿suman kick y bajo tal como suenan (con el ducking de la etapa 1), golpe a
 // golpe? Se compara sin nada, con Adaptive (corrección por golpe con anticipación) y con lo que deje Auto.
-struct HeardResult { double meanCoherence = 0, worstCoherence = 1, meanGainDb = 0, worstGainDb = 100, oracle = 0; int hits = 0, latency = 0; };
+struct HeardResult { double meanCoherence = 0, worstCoherence = 1, meanGainDb = 0, worstGainDb = 100, oracle = 0, timeInPhase = 0, oracleTimeInPhase = 0; int hits = 0, latency = 0; };
 
 std::vector<float> renderPlugin (double rate, const std::vector<float>& kick, const std::vector<float>& bass,
                                  std::function<void (ApeScapeProcessor&)> setup, int& latency, bool pressAuto = false, double pressAt = 1.0)
@@ -319,6 +319,24 @@ HeardResult heard (const std::vector<float>& kick, const std::vector<float>& out
             cross += ka[(size_t) i] * std::conj (oa[(size_t) i]);
             weight += std::abs (ka[(size_t) i]) * std::abs (oa[(size_t) i]);
         }
+        // % del tiempo en fase (diferencia de fase de menos de 90°), ponderado por lo que suenan los dos a la vez; y lo mismo
+        // con el mejor giro constante de ese golpe.
+        {
+            const auto bestTurn = std::abs (cross) > 0.0 ? cross / std::abs (cross) : std::complex<double> (1.0, 0.0);
+            double inPhase = 0, inPhaseBest = 0;
+            for (int i = onset; i < onset + window; ++i)
+            {
+                const auto z = ka[(size_t) i] * std::conj (oa[(size_t) i]);
+                const double w = std::abs (z);
+                inPhase += z.real() > 0.0 ? w : 0.0;
+                inPhaseBest += (z * std::conj (bestTurn)).real() > 0.0 ? w : 0.0;
+            }
+            if (weight > 1.0e-12)
+            {
+                r.timeInPhase += inPhase / weight;
+                r.oracleTimeInPhase += inPhaseBest / weight;
+            }
+        }
         if (weight < 1.0e-12 || kk * oo < 1.0e-18)
             continue;
         const double phase = cross.real() / weight;
@@ -333,6 +351,8 @@ HeardResult heard (const std::vector<float>& kick, const std::vector<float>& out
     if (r.hits > 0)
     {
         r.meanCoherence = phaseSum / r.hits;
+        r.timeInPhase /= r.hits;
+        r.oracleTimeInPhase /= r.hits;
         r.meanGainDb = gainSum / r.hits;
         r.oracle = oracleSum / r.hits;
     }
@@ -569,6 +589,7 @@ void runNotes()
         { "misma nota (55 Hz), ataque en cada golpe", melody ({ 55.0 }, true, 0.5, 0.0), true, false },
         { "misma nota (55 Hz), oscilador libre", melody ({ 55.0 }, false, 0.5, 0.0), true, true },
         { "misma nota (50,3 Hz), oscilador libre", melody ({ 50.3 }, false, 0.5, 0.0), true, true },
+        { "misma nota que el kick (50 Hz), oscilador libre (25 ciclos por tiempo: misma fase en cada golpe)", melody ({ 50.0 }, false, 0.5, 0.0), true, false },
         { "melodía (55-41-49-65 Hz), una nota por golpe, ataque", melody ({ 55.0, 41.2, 49.0, 65.4, 55.0, 73.4, 49.0, 41.2 }, true, 0.5, 0.0), false, false },
         { "melodía (55-41-49-65 Hz), una nota por golpe, oscilador libre", melody ({ 55.0, 41.2, 49.0, 65.4, 55.0, 73.4, 49.0, 41.2 }, false, 0.5, 0.0), false, true },
         { "melodía a corcheas, notas a contratiempo", melody ({ 49.0, 55.0, 61.7, 41.2, 55.0, 46.2 }, true, 0.25, 0.125), false, false },
@@ -589,6 +610,8 @@ void runNotes()
         std::printf ("       %-62s sin nada %+.2f (peor %+.2f, %+.1f dB) | techo por golpe %.2f | Adaptive %+.2f (peor %+.2f, %+.1f dB) | Auto %+.2f [%s]\n",
                      juce::String::fromUTF8 (c.name).toRawUTF8(), off.meanCoherence, off.worstCoherence, off.meanGainDb, off.oracle,
                      on.meanCoherence, on.worstCoherence, on.meanGainDb, withAuto.meanCoherence, autoText.toRawUTF8());
+        std::printf ("         %% del tiempo en fase: sin nada %.0f %%, con Adaptive %.0f %%, con el mejor giro posible por golpe %.0f %%\n",
+                     100.0 * off.timeInPhase, 100.0 * on.timeInPhase, 100.0 * off.oracleTimeInPhase);
         std::printf ("         Auto por dentro: previsto %.3f, antes %.3f, coherencia por golpe %.3f, consistencia %.3f, golpes %d\n",
                      autoReport.estimate.predicted, autoReport.estimate.measuredBefore, autoReport.estimate.perHitCoherence,
                      autoReport.estimate.consistency, autoReport.estimate.hits);
