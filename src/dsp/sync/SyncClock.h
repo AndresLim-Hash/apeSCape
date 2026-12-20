@@ -39,6 +39,9 @@ public:
         return cycles - std::floor (cycles);
     }
 
+    /** Posición en negras de la muestra `offset` del bloque. */
+    double ppqAt (int offset) const noexcept { return freePpq + ppqPerSample * (double) offset; }
+
     void endBlock (int numSamples) noexcept { freePpq += ppqPerSample * (double) numSamples; }
 
 private:

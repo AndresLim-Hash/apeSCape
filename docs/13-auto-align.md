@@ -213,7 +213,81 @@ Auto por accesibilidad; no se pudo cambiar Interacción a Adaptive desde el rat�
 Las 18 comprobaciones de `ApeAlignTests notas` pasan: Adaptive mejora al menos 0,2, llega al 60 % del techo (80 % con la misma
 nota) y su peor golpe es mejor que sin él; lo que aplica Auto mejora lo que suena; con oscilador libre remite a Adaptive.
 
-## 6. Límites conocidos
+## 6. Aprender: 4 u 8 compases analizados de antemano (2026-12-20, tercera parte)
+Petición: guardar 4 u 8 compases de cada proyecto, analizarlos y decidir con eso la fase de kick y bajo.
+
+**Qué hace.** Es parte de Adaptive (`src/dsp/adaptive/Learned.h`, `Adaptive.h`). Con el transporte en marcha graba, en bandas de
+1 ms y en tiempo de salida, el producto kick·bajo de lo que suena (con el ducking de la etapa 1). En cada golpe, en el fondo del
+ducking, apunta la posición musical y lo que se ve en la ventana de anticipación (sin ducking): una referencia de fase y una
+huella (cuánto gira la fase entre cuartos de la ventana, es decir, la nota del bajo respecto a la del kick). Fuera del hilo de
+audio calcula, por golpe, la suma del cuerpo del golpe (250 ms) relativa a esa referencia. Al reproducir, si la posición y la
+huella coinciden, el giro sale de lo visto más lo aprendido y se aplica en el fondo del ducking; si no coinciden, decide Adaptive
+como siempre. La tabla (unos KB, sin audio) va en el estado del proyecto, no en presets ni en A/B.
+
+**Lo que hubo que corregir por el camino** (medido, cada paso en `ApeAlignTests aprender`):
+1. Elegir el giro para el tramo hasta el golpe siguiente (500 ms) no sirve: con dos notas distintas la fase da varias vueltas y
+   casi nada suma (0,12–0,14). El tramo que coincide con lo que se oye es el cuerpo del golpe: probados 150, 250, 300 y 400 ms,
+   250 ms es el que lleva lo aprendido al máximo con golpes idénticos (0,42 de 0,42).
+2. La medida interna de Adaptive multiplica el kick tal cual por el bajo: lleva un término a la frecuencia suma (~105 Hz) que en
+   250 ms desvía el giro. Primero se probó pasar kick y bajo por dos redes de fase iguales, pero su fase crece con el logaritmo
+   de la frecuencia y con notas lejanas tuerce la relación decenas de grados. Lo que queda: se graba el producto tal cual y,
+   al analizar (fuera del hilo de audio), un paso bajo de 55 Hz de fase cero (hacia delante y hacia atrás) quita la frecuencia
+   suma sin mover la fase. Adaptive en directo sigue con su medida: con la de redes bajaba (20 ms antes: 0,26 → 0,20).
+3. La huella tiene que ser estricta: con 35° de margen confundía 49 Hz con 46,2 Hz y aplicaba un giro 250° equivocado en uno de
+   cada cuatro golpes. Ahora compara el giro por cuarto (9°) y del segundo cuarto al último (11°): 0,6 Hz de diferencia ya no
+   coinciden. Referencia y huella salen de la parte final de la ventana: justo tras el golpe la red arrastra la nota anterior.
+4. El giro de un golpe sigue sonando al principio del siguiente si ese lo decide Adaptive (que cambia cuando el bajo vuelve,
+   ~120 ms después): con el 808 real, lo aprendido dejaba en contrafase el golpe más fuerte del compás (0,47 → -0,36) y la media
+   quedaba por debajo de Adaptive (0,08 frente a 0,15). Ahora ese tramo entra en el cálculo: 0,20.
+5. Donde Adaptive en directo ya acertaba (lo aprendido no gana 0,03 o más en el tramo), ese golpe lo sigue decidiendo él: con
+   55 Hz de oscilador libre, lo aprendido quedaba 0,04 por debajo.
+6. Adaptive no tenía en cuenta la polaridad ni el Delay al elegir el giro. Medido con la melodía de ataque: sin nada 0,29; con
+   Ø, antes -0,29 (peor golpe -0,79: elegía justo el giro que más resta) y ahora 0,30; con 4 ms de Delay, antes -0,01 y ahora
+   0,31. Ahora analiza el bajo tal como suena (con su polaridad y su Delay).
+
+**Resultados** (kick sintético a 120 BPM, 8 compases aprendidos de 1 a 17 s, medida de 18 s en adelante; coherencia en graves
+tal como suena y % del tiempo en fase):
+
+| Bajo | Sin nada | Adaptive | Aprendido | Máximo (un giro por golpe) | Golpes reconocidos |
+|---|---|---|---|---|---|
+| Misma nota 55 Hz, ataque | -0,21 (36 %) | 0,42 (77 %) | 0,42 (77 %) | 0,42 (75 %) | 36 de 36 |
+| Misma nota 55 Hz, oscilador libre | 0,01 (51 %) | 0,42 (79 %) | 0,42 (76 %) | 0,46 (80 %) | 36 de 36 |
+| Melodía, una nota por golpe, ataque | -0,23 (38 %) | 0,29 (67 %) | 0,32 (68 %) | 0,37 (74 %) | 36 de 36 |
+| Melodía, oscilador libre | -0,03 (49 %) | 0,30 (68 %) | 0,30 (68 %) | 0,38 (73 %) | 8 de 36 |
+| Melodía a corcheas, a contratiempo | -0,08 (44 %) | 0,20 (60 %) | 0,28 (66 %) | 0,36 (69 %) | 36 de 36 |
+| Melodía, notas 20 ms antes del kick | -0,22 (40 %) | 0,26 (66 %) | 0,33 (71 %) | 0,38 (72 %) | 36 de 36 |
+
+Material real (loops de Splice, cada pareja a su tempo, 8 compases aprendidos y medida en la vuelta siguiente):
+
+| Pareja | Sin nada | Adaptive | Aprendido | Máximo | Golpes reconocidos |
+|---|---|---|---|---|---|
+| Bajo eléctrico 120 + kick deep | 0,02 (51 %) | 0,07 (54 %) | 0,10 (56 %) | 0,19 (62 %) | 38 de 38 |
+| Synth bass 120 + kick gaze | 0,06 (55 %) | 0,19 (62 %) | 0,21 (61 %) | 0,36 (72 %) | 34 de 34 |
+| Bajo house 128 + kick suelto | -0,01 (49 %) | 0,19 (62 %) | 0,23 (64 %) | 0,33 (70 %) | 35 de 35 |
+| 808 105 + kick suelto | -0,02 (51 %) | 0,15 (59 %) | 0,20 (61 %) | 0,23 (62 %) | 35 de 35 |
+| Synth bass 125 + kick suelto | -0,06 (46 %) | 0,48 (79 %) | 0,48 (79 %) | 0,47 (79 %) | 8 de 35 |
+
+En el último, Adaptive ya llega al máximo; la huella no reconoce la mayoría de golpes (el synth no repite fase) y los deja en
+directo. El peor golpe nunca queda más de 0,02 por debajo del de Adaptive.
+
+Además: se guarda con el proyecto y vuelve al abrirlo; no va en presets ni en A/B; si después cambia la melodía no reconoce
+ningún golpe (0 de 36) y queda exactamente como Adaptive (0,12 y 0,12); con Ø y con 4 ms de Delay Adaptive sigue en 0,30 y
+0,31 (sin nada, 0,29).
+
+**En Ableton Live 12 (Windows), en tiempo real** (`docs/capturas/ableton_aprender.jpg`): pista de kick sintético y pista de bajo
+melódico con ataque (8 notas que se repiten cada 2 compases), 120 BPM, apeSCape en el bajo con el kick en el sidechain y
+Adaptive. Con el proyecto sonando, «Aprender» (8 c.) pasó por «Aprendiendo… 12 %» y a los 16 s mostró «Aprendido: 8 c. ·
+reconoce 10 de 10»; medio minuto después, «reconoce 45 de 45» (todos los golpes reproducidos usan lo aprendido). Lo que
+suena no se midió dentro de Ableton (no hay forma de grabar la salida desde aquí); la mejora en fase sale del banco de pruebas.
+
+**Límites.**
+- Con un oscilador libre cada nota empieza en otra fase y sus armónicos se mueven el doble que la fundamental: lo aprendido no
+  se repite. La huella lo detecta y esos golpes los decide Adaptive (no empeora, pero tampoco mejora).
+- No llega al 100 %: con dos notas distintas ningún giro constante los tiene en fase todo el golpe (ver la sección 5).
+- Necesita el transporte en marcha y sin saltos al grabar; con otro tempo u otra anticipación pide volver a aprender.
+- La calidad (coherencia) está medida en el banco de pruebas; en Ableton se comprobó que graba, reconoce y aplica, no la medida.
+
+## 7. Límites conocidos
 - Probado en Ableton Live 12 (Windows) con un solo dispositivo de audio y búfer grande; no en otros DAW ni en macOS.
 - Kick y bajo distintos: el criterio es la suma en graves mientras suena el kick; cada milisegundo de retardo cuesta 0,01. Es una
   decisión de diseño (preferir no mover el bajo en el tiempo), no una medida.

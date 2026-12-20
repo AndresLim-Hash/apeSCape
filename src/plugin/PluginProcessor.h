@@ -37,6 +37,24 @@ public:
     };
     const AutoAlignReport& getLastAutoAlign() const noexcept { return autoReport; }
 
+    /** Aprender (Adaptive): graba 4 u 8 compases con el proyecto sonando y decide de antemano el giro de cada golpe.
+        La tabla se guarda con el proyecto (no con los presets ni con A/B). Todo en el hilo de mensajes. */
+    struct LearnReport
+    {
+        bool running = false;
+        float progress = 0.0f;                // 0..1 mientras graba
+        bool hasTable = false;
+        int bars = 0, hits = 0;
+        int used = 0, missed = 0;             // golpes reconocidos y no reconocidos desde que se aprendió o se cargó
+        int usability = 0;                    // 1 = se puede usar; 2 = otra anticipación; 3 = otro tempo
+        juce::String summary, detail;
+    };
+    void startLearning (int bars);
+    void cancelLearning();
+    void forgetLearned();
+    LearnReport getLearnReport() const;
+    const ape::LearnedTable& getLearnedTable() const noexcept { return *learned; }
+
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override { traceSummary ("release"); }
     bool isBusesLayoutSupported (const BusesLayout& layouts) const override;
@@ -171,6 +189,13 @@ private:
     float autoPreviousDelay = 0.0f, autoPreviousPhase = 0.0f;
     bool autoPreviousInvert = false;
     AutoAlignReport autoReport;
+    std::unique_ptr<ape::LearnedTable> learned = std::make_unique<ape::LearnedTable>();   // la que está en uso (hilo de mensajes)
+    bool learning = false;
+    juce::String learnMessage, learnDetail;
+    void learnTick();
+    static juce::String learnedToString (const ape::LearnedTable& table);
+    static bool learnedFromString (const juce::String& text, ape::LearnedTable& table);
+    std::atomic<int> timeSigNumerator { 4 }, timeSigDenominator { 4 };
     void autoAlignTick();
     void finishAutoAlign (ape::AlignStatus status);
     bool audioStalled (double nowMs);

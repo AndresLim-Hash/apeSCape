@@ -487,13 +487,38 @@ void ApeScapeEditor::buildInteractionPanel()
 
     groups[adaptiveGroup].push_back (&knob (R (x, y + 36, 76, 96), "adapt_look", "Anticip.", "Cuánto mira Adaptive hacia delante en cada golpe, de 20 a 200 ms: es su latencia (el DAW la compensa). Más anticipación "
                                                                                              "ve más del golpe y acierta mejor cuando la nota del bajo no es la del kick; con 100 ms va bien.", colour));
-    auto& adaptiveText = put<juce::Label> (R (x + 82, y + 40, w - 82, 150));
+    auto& adaptiveText = put<juce::Label> (R (x + 82, y + 38, w - 82, 96));
     adaptiveText.setFont (Theme::font (11.5f));
     adaptiveText.setColour (juce::Label::textColourId, Theme::dim);
     adaptiveText.setJustificationType (juce::Justification::topLeft);
-    adaptiveText.setText (u8 ("En cada golpe mira por adelantado kick y bajo y gira la fase del bajo para que sumen: sigue cada nota.\n\nCambia el giro cuando el bajo vuelve del ducking. Necesita el kick en el sidechain."),
+    adaptiveText.setText (u8 ("En cada golpe mira por adelantado kick y bajo y gira la fase del bajo para que sumen: sigue cada nota. "
+                              "Con Aprender sabe además cómo sigue cada golpe del bucle. Necesita el kick en el sidechain."),
                           juce::dontSendNotification);
     groups[adaptiveGroup].push_back (&adaptiveText);
+
+    // Aprender: 4 u 8 compases del proyecto, analizados de antemano y guardados con él.
+    learnBars = &put<juce::ComboBox> (R (x, y + 140, 64, 26));
+    learnBars->addItem (u8 ("4 c."), 4);
+    learnBars->addItem (u8 ("8 c."), 8);
+    learnBars->setSelectedId (8, juce::dontSendNotification);
+    learnBars->setTooltip (u8 ("Cuántos compases graba Aprender: los del patrón del bajo que se repite (4 u 8)."));
+    groups[adaptiveGroup].push_back (learnBars);
+    learnButton = &button (R (x + 70, y + 140, (w - 70) / 2 - 3, 26), "Aprender",
+                           "Con el proyecto sonando: graba los compases elegidos de kick y bajo y calcula, para cada golpe, el giro de fase que mejor los suma "
+                           "durante el golpe entero (no solo lo que se ve en la anticipación). Después Adaptive lo usa en cada golpe que reconoce (misma posición "
+                           "y misma nota) y decide como siempre en los demás. Se guarda con el proyecto. Pulsa otra vez para cancelar.",
+                           [this] { if (proc.getLearnReport().running) proc.cancelLearning(); else proc.startLearning (learnBars->getSelectedId()); });
+    learnButton->setComponentID ("learn");
+    groups[adaptiveGroup].push_back (learnButton);
+    forgetButton = &button (R (x + 70 + (w - 70) / 2, y + 140, w - 70 - (w - 70) / 2, 26), "Olvidar",
+                            "Borra lo aprendido: Adaptive vuelve a decidir cada golpe solo con su anticipación.", [this] { proc.forgetLearned(); });
+    groups[adaptiveGroup].push_back (forgetButton);
+    learnLabel = &put<juce::Label> (R (x, y + 172, w, 40));
+    learnLabel->setComponentID ("learn-result");
+    learnLabel->setFont (Theme::font (11.0f));
+    learnLabel->setColour (juce::Label::textColourId, Theme::dim);
+    learnLabel->setJustificationType (juce::Justification::topLeft);
+    groups[adaptiveGroup].push_back (learnLabel);
 
     struct Item { const char* id; const char* label; const char* tip; };
     const Item spectra[] = {
@@ -603,6 +628,15 @@ void ApeScapeEditor::timerCallback()
                                                         "(de -1 a +1; cuanto más alta, mejor suman kick y bajo).");
     if (autoLabel->getTooltip() != autoTip)
         autoLabel->setTooltip (autoTip);
+
+    const auto learn = proc.getLearnReport();
+    learnLabel->setText (learn.summary, juce::dontSendNotification);
+    const auto learnTip = learn.detail.isNotEmpty() ? learn.detail
+                                                    : u8 ("Lo aprendido: compases y golpes, y cuántos golpes reconoce al reproducir (los demás los decide Adaptive como siempre).");
+    if (learnLabel->getTooltip() != learnTip)
+        learnLabel->setTooltip (learnTip);
+    learnButton->setButtonText (learn.running ? u8 ("Cancelar") : u8 ("Aprender"));
+    forgetButton->setEnabled (learn.hasTable && ! learn.running);
 
     // Solo se redibuja lo que ha cambiado: la envolvente guarda su imagen, el cursor es una línea aparte,
     // y las miniaturas y los botones de etapa esperan a que cambie algún parámetro.

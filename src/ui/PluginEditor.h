@@ -110,6 +110,10 @@ private:
     ui::CorrelationLamp* lamp = nullptr;
     juce::ComboBox* presetBox = nullptr;
     juce::Label* autoLabel = nullptr;
+    juce::Label* learnLabel = nullptr;
+    juce::ComboBox* learnBars = nullptr;
+    juce::TextButton* learnButton = nullptr;
+    juce::TextButton* forgetButton = nullptr;
     juce::Label* hintLabel = nullptr;
     juce::Label* latencyLabel = nullptr;
     juce::TextButton* abButtons[2] = {};

@@ -368,9 +368,16 @@ std::vector<Guide::Step> ApeScapeEditor::sectionSteps (int section)
                                         "que ocupa el kick. RingMod modula el bajo con el kick, muestra a muestra. Elige una en el menú para ver sus controles."),
                        fixedArea (interactionPanel) });
             else if (interaction == 1)
+            {
                 add ({ "Adaptive", u8 ("Corrige la fase golpe a golpe: mira cada golpe por adelantado y gira la fase del bajo para que sume con el kick, nota "
                                        "a nota (Auto pone un ajuste fijo). Si la nota del bajo no es la del kick, solo puede alinearlos donde más "
                                        "coinciden. Anticipación (20 a 200 ms) es su latencia; con 100 ms va bien."), ids ({ "adapt_look" }) });
+                add ({ "Aprender", u8 ("Con el proyecto sonando, graba 4 u 8 compases y calcula para cada golpe el giro que mejor suma kick y bajo en todo "
+                                       "el golpe, no solo en la anticipación. Después, en cada golpe que reconoce (misma posición y misma nota) usa lo "
+                                       "aprendido; en los demás decide Adaptive como siempre. Se guarda con el proyecto. Rinde con bajos que suenan igual "
+                                       "en cada vuelta (audio, samplers, sintes que reinician la fase); con osciladores libres reconoce pocos golpes."),
+                       ids ({ "learn", "learn-result" }), {}, u8 ("Pon el bucle del DAW igual o más largo que lo que vas a aprender.") });
+            }
             else if (interaction == 2)
             {
                 add ({ u8 ("Spectra: cuánto"), u8 ("Cantidad: cuánto se corta. Corte máx.: lo que baja la banda más fuerte del kick con Cantidad al 100 %. "

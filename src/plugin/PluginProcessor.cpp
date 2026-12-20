@@ -232,6 +232,159 @@ void ApeScapeProcessor::timerCallback()
 {
     declareLatency();           // el aviso al DAW sale siempre del hilo de mensajes, nunca del de audio
     autoAlignTick();
+    learnTick();
+}
+
+// --- Aprender ---------------------------------------------------------------------------------------------------------
+void ApeScapeProcessor::startLearning (int bars)
+{
+    bars = juce::jlimit (1, 16, bars);
+    if (extra[interaction]->load() != 1.0f)
+    {
+        learnMessage = text ("Aprender: activa Adaptive");
+        learnDetail = text ("Aprender forma parte de Adaptive: elige Adaptive en Interacción y vuelve a pulsar.");
+        return;
+    }
+    const int numerator = juce::jmax (1, timeSigNumerator.load()), denominator = juce::jmax (1, timeSigDenominator.load());
+    const double beats = bars * numerator * 4.0 / denominator;
+    engine.requestLearn (beats, bars);
+    learning = true;
+    learnMessage = text ("Aprender: dale al play…");
+    learnDetail = text ("Empieza a grabar en cuanto suena el proyecto. Graba ") + juce::String (bars) + text (" compases de ") + juce::String (numerator)
+                  + "/" + juce::String (denominator) + text (" sin saltos: si el bucle del DAW es más corto, se para.");
+}
+
+void ApeScapeProcessor::cancelLearning()
+{
+    engine.cancelLearn();
+    learning = false;
+    learnMessage = text ("Aprender: cancelado");
+    learnDetail = {};
+}
+
+void ApeScapeProcessor::forgetLearned()
+{
+    cancelLearning();
+    *learned = {};
+    engine.setLearnedTable (*learned);
+    engine.resetLearnedCounters();
+    learnMessage = text ("Sin aprender");
+    learnDetail = {};
+    updateHostDisplay (juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged (true));
+}
+
+void ApeScapeProcessor::learnTick()
+{
+    if (! learning)
+        return;
+    using S = ape::LearnState;
+    const auto state = engine.learnStatus();
+    if (state == S::waiting || state == S::recording)
+    {
+        learnMessage = state == S::waiting ? text ("Aprender: dale al play…")
+                                           : text ("Aprendiendo… ") + juce::String (juce::roundToInt (100.0f * engine.learnFraction())) + " %";
+        return;
+    }
+    learning = false;
+    if (state == S::ready)
+    {
+        auto table = std::make_unique<ape::LearnedTable>();
+        if (engine.buildLearnedTable (*table))
+        {
+            *learned = *table;
+            engine.setLearnedTable (*learned);
+            engine.resetLearnedCounters();
+            learnMessage = text ("Aprendido: ") + juce::String (table->bars) + text (" compases, ") + juce::String (table->count) + " golpes";
+            learnDetail = text ("Adaptive usa lo aprendido en cada golpe que reconoce (misma posición y misma nota que al aprender) y decide como "
+                              "siempre en los demás. Se guarda con el proyecto. Si cambias el bajo, el tempo o la anticipación, vuelve a aprender.");
+            updateHostDisplay (juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged (true));
+        }
+        else
+        {
+            learnMessage = text ("Aprender: no hubo golpes");
+            learnDetail = text ("En lo grabado no sonaron a la vez kick y bajo. Comprueba el sidechain y que el bajo suene con el kick.");
+        }
+        return;
+    }
+    const auto why = state == S::failedStopped ? text ("se paró el transporte")
+                   : state == S::failedJump    ? text ("el DAW saltó (¿bucle más corto?)")
+                   : state == S::failedTooLong ? text ("demasiado largo")
+                   : state == S::failedOff     ? text ("se apagó Adaptive")
+                                               : text ("cancelado");
+    learnMessage = text ("Aprender: ") + why;
+    learnDetail = text ("No se ha cambiado lo aprendido antes. Pon el proyecto a sonar desde un compás y deja que pasen los compases pedidos sin parar ni saltar.");
+    engine.cancelLearn();
+}
+
+ApeScapeProcessor::LearnReport ApeScapeProcessor::getLearnReport() const
+{
+    LearnReport r;
+    r.running = learning;
+    r.progress = engine.learnFraction();
+    r.hasTable = learned->count > 0;
+    r.bars = learned->bars;
+    r.hits = learned->count;
+    r.used = engine.learnedUses();
+    r.missed = engine.learnedMisses();
+    r.usability = engine.learnedUsability();
+    r.summary = learnMessage.isNotEmpty() ? learnMessage
+              : r.hasTable ? text ("Aprendido: ") + juce::String (r.bars) + text (" compases, ") + juce::String (r.hits) + " golpes"
+                           : text ("Sin aprender");
+    r.detail = learnDetail;
+    if (r.hasTable && ! r.running)
+    {
+        if (r.usability == 2)
+            r.summary = text ("Aprendido con otra anticipación: vuelve a aprender");
+        else if (r.usability == 3)
+            r.summary = text ("Aprendido con otro tempo: vuelve a aprender");
+        else if (r.used + r.missed > 0)
+            r.summary = text ("Aprendido: ") + juce::String (r.bars) + text (" c. · reconoce ") + juce::String (r.used) + " de " + juce::String (r.used + r.missed);
+    }
+    return r;
+}
+
+juce::String ApeScapeProcessor::learnedToString (const ape::LearnedTable& table)
+{
+    juce::String text;
+    text << table.bars << ";" << juce::String (table.loopBeats, 6) << ";" << juce::String (table.windowMs, 4) << ";" << juce::String (table.bpm, 4);
+    for (int h = 0; h < table.count; ++h)
+    {
+        const auto& hit = table.hits[(size_t) h];
+        text << ";" << juce::String (hit.position, 6) << "," << juce::String (hit.wRe, 6) << "," << juce::String (hit.wIm, 6) << ","
+             << juce::String (hit.turn, 6) << "," << juce::String (hit.seen, 6) << "," << (hit.hasTurn ? 1 : 0) << ","
+             << juce::String (hit.spread, 6) << "," << (hit.live ? 1 : 0);
+    }
+    return text;
+}
+
+bool ApeScapeProcessor::learnedFromString (const juce::String& text, ape::LearnedTable& table)
+{
+    table = {};
+    const auto parts = juce::StringArray::fromTokens (text, ";", "");
+    if (parts.size() < 5)
+        return false;
+    table.bars = parts[0].getIntValue();
+    table.loopBeats = parts[1].getDoubleValue();
+    table.windowMs = parts[2].getFloatValue();
+    table.bpm = parts[3].getFloatValue();
+    if (table.loopBeats <= 0.0 || table.bpm <= 0.0f)
+        return false;
+    for (int p = 4; p < parts.size() && table.count < ape::LearnedTable::maxHits; ++p)
+    {
+        const auto fields = juce::StringArray::fromTokens (parts[p], ",", "");
+        if (fields.size() != 8)
+            continue;
+        auto& hit = table.hits[(size_t) table.count++];
+        hit.position = fields[0].getDoubleValue();
+        hit.wRe = fields[1].getFloatValue();
+        hit.wIm = fields[2].getFloatValue();
+        hit.turn = fields[3].getFloatValue();
+        hit.seen = fields[4].getFloatValue();
+        hit.hasTurn = fields[5].getIntValue() != 0;
+        hit.spread = fields[6].getFloatValue();
+        hit.live = fields[7].getIntValue() != 0;
+    }
+    return table.count > 0;
 }
 
 void ApeScapeProcessor::setParameterFromUi (const char* paramId, float value)
@@ -655,6 +808,11 @@ void ApeScapeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
                 transport.hasPpq = true;
             }
             transport.playing = position->getIsPlaying();
+            if (const auto signature = position->getTimeSignature())
+            {
+                timeSigNumerator.store (signature->numerator, std::memory_order_relaxed);
+                timeSigDenominator.store (signature->denominator, std::memory_order_relaxed);
+            }
         }
     transport.bpm = lastBpm;
 
@@ -911,6 +1069,8 @@ void ApeScapeProcessor::getStateInformation (juce::MemoryBlock& destData)
     state.setProperty ("selectedStage", selectedStage, nullptr);
     state.setProperty ("scopeView", scopeView, nullptr);
     state.setProperty ("tourShown", tourShown.load(), nullptr);
+    if (learned->count > 0)
+        state.setProperty ("learned", learnedToString (*learned), nullptr);      // del proyecto: no va en presets ni en A/B
     if (const auto xml = state.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -926,7 +1086,15 @@ void ApeScapeProcessor::setStateInformation (const void* data, int sizeInBytes)
     selectedStage = juce::jlimit (0, ape::numStages - 1, (int) state.getProperty ("selectedStage", 0));
     scopeView = state.getProperty ("scopeView", false);
     tourShown = (bool) state.getProperty ("tourShown", true);     // sin la propiedad: proyecto de antes de la ayuda
-    applyState (state);
+    if (! learnedFromString (state.getProperty ("learned").toString(), *learned))
+        *learned = {};
+    engine.setLearnedTable (*learned);
+    engine.resetLearnedCounters();
+    learnMessage = {};
+    learnDetail = {};
+    auto copy = state.createCopy();
+    copy.removeProperty ("learned", nullptr);
+    applyState (copy);
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()

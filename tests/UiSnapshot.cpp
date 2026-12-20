@@ -429,6 +429,17 @@ int main (int argc, char* argv[])
     check (std::abs ((double) editor->getWidth() / editor->getHeight() - (double) ApeScapeEditor::baseWidth / ApeScapeEditor::baseHeight) < 0.01, "la ventana conserva la proporción al redimensionar");
     editor->setSize (ApeScapeEditor::baseWidth, ApeScapeEditor::baseHeight);
 
+    // 6. Adaptive con Aprender grabando.
+    set (processor, "trigger_mode", 0.0f);
+    set (processor, "interaction", 1.0f);
+    set (processor, "ceil_mode", 0.0f);
+    processor.startLearning (8);
+    play (processor, head, 1.0);
+    wait (200);
+    snapshot (*editor, folder, "6_adaptive_aprender");
+    check (processor.getLearnReport().running, "Aprender: graba con el proyecto sonando");
+    processor.cancelLearning();
+
     // Ratón sobre el editor de envolventes: añadir un punto, moverlo, borrarlo y deshacer.
     {
         processor.selectedStage = 2;

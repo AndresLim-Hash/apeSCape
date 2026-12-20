@@ -18,6 +18,8 @@ namespace
 int failures = 0;
 juce::String lastAutoSummary;
 ApeScapeProcessor::AutoAlignReport lastAutoReport;
+ApeScapeProcessor::LearnReport lastLearnReport;
+juce::MemoryBlock lastState;
 
 void check (bool ok, const juce::String& what, const juce::String& detail = {})
 {
@@ -28,6 +30,8 @@ void check (bool ok, const juce::String& what, const juce::String& detail = {})
 
 void pump (int ms) { juce::MessageManager::getInstance()->runDispatchLoopUntil (ms); }
 
+double headBpm = 120.0;           // tempo del transporte de prueba
+
 struct Head final : juce::AudioPlayHead
 {
     double rate = 48000.0;
@@ -35,9 +39,9 @@ struct Head final : juce::AudioPlayHead
     juce::Optional<PositionInfo> getPosition() const override
     {
         PositionInfo info;
-        info.setBpm (120.0);
+        info.setBpm (headBpm);
         info.setTimeInSamples (samples);
-        info.setPpqPosition ((double) samples / rate * 2.0);
+        info.setPpqPosition ((double) samples / rate * headBpm / 60.0);
         info.setIsPlaying (true);
         return info;
     }
@@ -223,10 +227,12 @@ std::vector<float> shifted (const std::vector<float>& x, double samples, float g
 
 // --- Bajos con melodía y bajos de nota fija: ¿suman kick y bajo tal como suenan (con el ducking de la etapa 1), golpe a
 // golpe? Se compara sin nada, con Adaptive (corrección por golpe con anticipación) y con lo que deje Auto.
-struct HeardResult { double meanCoherence = 0, worstCoherence = 1, meanGainDb = 0, worstGainDb = 100, oracle = 0, timeInPhase = 0, oracleTimeInPhase = 0; int hits = 0, latency = 0; };
+struct HeardResult { double meanCoherence = 0, worstCoherence = 1, meanGainDb = 0, worstGainDb = 100, oracle = 0, timeInPhase = 0, oracleTimeInPhase = 0; int hits = 0, latency = 0;
+                     std::vector<double> perHit, perHitOracle; std::vector<int> perHitOnset; };
 
 std::vector<float> renderPlugin (double rate, const std::vector<float>& kick, const std::vector<float>& bass,
-                                 std::function<void (ApeScapeProcessor&)> setup, int& latency, bool pressAuto = false, double pressAt = 1.0)
+                                 std::function<void (ApeScapeProcessor&)> setup, int& latency, bool pressAuto = false, double pressAt = 1.0,
+                                 std::function<void (ApeScapeProcessor&, double)> during = {})
 {
     auto owner = std::make_unique<ApeScapeProcessor>();
     auto& p = *owner;
@@ -268,7 +274,9 @@ std::vector<float> renderPlugin (double rate, const std::vector<float>& kick, co
         for (int i = 0; i < block; ++i)
             out[(size_t) (start + i)] = buffer.getSample (0, i);
         head.samples += block;
-        if (pressed)
+        if (during)
+            during (p, (double) (start + block) / rate);
+        if (pressed || during)
             pump (2);
     }
     // El DAW compensa la latencia: se adelanta la salida lo que el plugin declara.
@@ -277,6 +285,9 @@ std::vector<float> renderPlugin (double rate, const std::vector<float>& kick, co
         aligned[(size_t) i] = out[(size_t) (i + latency)];
     lastAutoSummary = p.getLastAutoAlign().summary.replace ("\n", " ");
     lastAutoReport = p.getLastAutoAlign();
+    lastLearnReport = p.getLearnReport();
+    lastState.reset();
+    p.getStateInformation (lastState);
     p.releaseResources();
     return aligned;
 }
@@ -342,6 +353,9 @@ HeardResult heard (const std::vector<float>& kick, const std::vector<float>& out
         const double phase = cross.real() / weight;
         const double g = 10.0 * std::log10 ((kk + oo + 2.0 * ko) / (kk + oo));
         phaseSum += phase;
+        r.perHit.push_back (phase);
+        r.perHitOracle.push_back (std::abs (cross) / weight);
+        r.perHitOnset.push_back (onset);
         gainSum += g;
         oracleSum += std::abs (cross) / weight;
         r.worstCoherence = std::min (r.worstCoherence, phase);
@@ -438,56 +452,76 @@ double bestAchievable (const std::vector<float>& kick, const std::vector<float>&
     return best;
 }
 
-void runReal()
+struct RealPair { const char* name; const char* kick; const char* bass; double bpm; bool oneShot; };
+
+const juce::File& spliceFolder()
 {
-    const juce::File splice (juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-                                 .getChildFile ("Ableton/User Library/User Library/Samples/Splice"));
-    struct Pair { const char* name; const char* kick; const char* bass; double bpm; bool oneShot; };
-    const Pair pairs[] = {
+    static const juce::File folder (juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
+                                        .getChildFile ("Ableton/User Library/User Library/Samples/Splice"));
+    return folder;
+}
+
+const std::vector<RealPair>& realPairs()
+{
+    static const std::vector<RealPair> pairs = {
         { "bajo eléctrico 120 + kick deep", "AT_Revival_120_Drum_Kick_Loop_Deep.wav", "CPA_TCP_120_electric_bass_blueberry_kiss_Am.wav", 120.0, false },
         { "synth bass 120 + kick gaze", "SPS_TC_120_kick_loop_gaze.wav", "ZEN_HMH_120_bass_synth_loop_puce_Emin.wav", 120.0, false },
         { "bajo house 128 + kick suelto", "SS_MPCS2_kick_punchy_truth.wav", "KSHMR_sok5_128_bass_synth_house_recoil_F#m.wav", 128.0, true },
         { "808 105 + kick suelto", "OS_ATL_kick_subby.wav", "oss_bas2_105_bass_808_basshall_shatta_limitless_em.wav", 105.0, true },
         { "synth bass 125 + kick suelto", "T_TSFM_kick_oneshot_rome.wav", "VOX_KIIMI_125_bass_synth_tech_house_Fmin.wav", 125.0, true },
     };
+    return pairs;
+}
+
+/** Kick (loop, o golpe suelto repetido a tempo) y bajo (loop) de una pareja real, los dos a -6 dBFS de pico. */
+bool loadRealPair (const RealPair& pair, double rate, double seconds, std::vector<float>& kick, std::vector<float>& bassN)
+{
+    const auto kickFile = spliceFolder().getChildFile (pair.kick), bassFile = spliceFolder().getChildFile (pair.bass);
+    if (! kickFile.existsAsFile() || ! bassFile.existsAsFile())
+    {
+        std::printf ("[----] %s: no están los archivos, se salta\n", juce::String::fromUTF8 (pair.name).toRawUTF8());
+        return false;
+    }
+    kick.clear();
+    if (pair.oneShot)
+    {
+        juce::AudioFormatManager formats;
+        formats.registerBasicFormats();
+        std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (kickFile));
+        const auto shot = loadMono (kickFile, rate, (double) reader->lengthInSamples / reader->sampleRate);
+        kick.assign ((size_t) (seconds * rate), 0.0f);
+        for (double t = 0.0; t < seconds; t += 60.0 / pair.bpm)
+        {
+            const int at = (int) std::lround (t * rate);
+            for (size_t i = 0; i < shot.size() && at + (int) i < (int) kick.size(); ++i)
+                kick[(size_t) at + i] += shot[i];
+        }
+    }
+    else
+        kick = loadMono (kickFile, rate, seconds);
+    bassN = loadMono (bassFile, rate, seconds);
+    // Los dos a -6 dBFS de pico, para que el nivel de los archivos no decida nada.
+    const auto normalise = [] (std::vector<float>& x)
+    {
+        float peak = 0.0f;
+        for (const float v : x) peak = std::max (peak, std::abs (v));
+        if (peak > 0.0f) for (auto& v : x) v *= 0.5f / peak;
+    };
+    normalise (kick);
+    normalise (bassN);
+    return true;
+}
+
+void runReal()
+{
+    const auto& splice = spliceFolder();
     const double rate = 48000.0, seconds = 14.0;
     int tested = 0;
-    for (const auto& pair : pairs)
+    for (const auto& pair : realPairs())
     {
-        const auto kickFile = splice.getChildFile (pair.kick), bassFile = splice.getChildFile (pair.bass);
-        if (! kickFile.existsAsFile() || ! bassFile.existsAsFile())
-        {
-            std::printf ("[----] %s: no están los archivos, se salta\n", juce::String::fromUTF8 (pair.name).toRawUTF8());
+        std::vector<float> kick, bassN;
+        if (! loadRealPair (pair, rate, seconds, kick, bassN))
             continue;
-        }
-        std::vector<float> kick;
-        if (pair.oneShot)
-        {
-            juce::AudioFormatManager formats;
-            formats.registerBasicFormats();
-            std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (kickFile));
-            const auto shot = loadMono (kickFile, rate, (double) reader->lengthInSamples / reader->sampleRate);
-            kick.assign ((size_t) (seconds * rate), 0.0f);
-            for (double t = 0.0; t < seconds; t += 60.0 / pair.bpm)
-            {
-                const int at = (int) std::lround (t * rate);
-                for (size_t i = 0; i < shot.size() && at + (int) i < (int) kick.size(); ++i)
-                    kick[(size_t) at + i] += shot[i];
-            }
-        }
-        else
-            kick = loadMono (kickFile, rate, seconds);
-        const auto bass = loadMono (bassFile, rate, seconds);
-        // Los dos a -6 dBFS de pico, para que el nivel de los archivos no decida nada.
-        const auto normalise = [] (std::vector<float>& x)
-        {
-            float peak = 0.0f;
-            for (const float v : x) peak = std::max (peak, std::abs (v));
-            if (peak > 0.0f) for (auto& v : x) v *= 0.5f / peak;
-        };
-        normalise (kick);
-        auto bassN = bass;
-        normalise (bassN);
         const auto onsets = findOnsets (kick, rate);
         ++tested;
 
@@ -558,31 +592,173 @@ void runReal()
     std::printf ("       %d casos con material real\n", tested);
 }
 
+// Bajos de prueba. "ataque": la fase de la nota empieza de cero en cada golpe; "libre": oscilador que no se reinicia.
+std::vector<float> melodyBass (int n, double rate, std::vector<double> notes, bool retrigger, double noteSeconds, double offsetSeconds)
+{
+    const double twoPi = 2.0 * 3.141592653589793;
+    std::vector<float> x ((size_t) n, 0.0f);
+    double phase = 0.0;
+    for (int i = 0; i < n; ++i)
+    {
+        const double t = (double) i / rate - offsetSeconds;
+        const int index = t < 0 ? 0 : (int) std::floor (t / noteSeconds);
+        const double f = notes[(size_t) index % notes.size()];
+        const double sinceNote = t < 0 ? t : t - index * noteSeconds;
+        if (retrigger)
+            phase = twoPi * f * std::max (0.0, sinceNote);
+        else
+            phase += twoPi * f / rate;
+        const double env = retrigger ? std::exp (-std::max (0.0, sinceNote) / 0.6) : 1.0;
+        x[(size_t) i] = (float) (0.45 * env * (std::sin (phase) + 0.3 * std::sin (2.0 * phase)));
+    }
+    return x;
+}
+
+// Aprender: 8 compases grabados con el proyecto sonando (de 1 a 17 s) y medida de 18 s en adelante, con lo aprendido;
+// comparado con Adaptive sin aprender y con el mejor giro posible por golpe. También: que se guarda con el proyecto y no en
+// los presets, que reconoce los golpes, que si el bajo cambia no lo usa (y no empeora), y Adaptive con Ø y con Delay.
+void runLearn()
+{
+    const double rate = 48000.0, seconds = 36.0, from = 18.0;
+    const auto k = testsignals::make ("kick", rate, seconds);
+    const int n = (int) k.audio.size();
+    const auto adaptiveOn = [] (ApeScapeProcessor& p) { setParam (p, "interaction", 1.0f); };
+    const auto learnAt = [] (ApeScapeProcessor& p, double t) { if (t >= 1.0 && t < 1.02) p.startLearning (8); };
+    // repeats: el bajo suena igual en cada vuelta del bucle (clip de audio, sampler, sinte que reinicia la fase en cada
+    // nota). Con un oscilador libre cada nota empieza en otra fase y sus armónicos se mueven el doble que la fundamental:
+    // lo aprendido no se repite, la huella lo ve y esos golpes los decide Adaptive como siempre. 55 Hz libre se repite
+    // por casualidad (16 s son ciclos enteros).
+    struct Case { const char* name; std::vector<float> bass; bool repeats; };
+    std::vector<Case> cases = {
+        { "misma nota (55 Hz), ataque en cada golpe", melodyBass (n, rate, { 55.0 }, true, 0.5, 0.0), true },
+        { "misma nota (55 Hz), oscilador libre", melodyBass (n, rate, { 55.0 }, false, 0.5, 0.0), true },
+        { "melodía (55-41-49-65 Hz), una nota por golpe, ataque", melodyBass (n, rate, { 55.0, 41.2, 49.0, 65.4, 55.0, 73.4, 49.0, 41.2 }, true, 0.5, 0.0), true },
+        { "melodía (55-41-49-65 Hz), una nota por golpe, oscilador libre", melodyBass (n, rate, { 55.0, 41.2, 49.0, 65.4, 55.0, 73.4, 49.0, 41.2 }, false, 0.5, 0.0), false },
+        { "melodía a corcheas, notas a contratiempo", melodyBass (n, rate, { 49.0, 55.0, 61.7, 41.2, 55.0, 46.2, 65.4, 49.0 }, true, 0.25, 0.125), true },
+        { "melodía, cada nota 20 ms antes del kick", melodyBass (n, rate, { 55.0, 41.2, 49.0, 65.4 }, true, 0.5, -0.02), true },
+    };
+    std::printf ("       Fase en graves tal como suena (+1 en fase) y %% del tiempo en fase, de 18 s en adelante\n");
+    const bool onlyReal = juce::SystemStats::getEnvironmentVariable ("APE_ONLY_REAL", {}).isNotEmpty();
+    for (const auto& c : cases)
+    {
+        if (onlyReal)
+            break;
+        int latency = 0;
+        const auto name = juce::String::fromUTF8 (c.name);
+        const auto plain = renderPlugin (rate, k.audio, c.bass, {}, latency);
+        const auto off = heard (k.audio, plain, k.onsets, from, rate);
+        const auto live = heard (k.audio, renderPlugin (rate, k.audio, c.bass, adaptiveOn, latency), k.onsets, from, rate);
+        const auto learnedOut = renderPlugin (rate, k.audio, c.bass, adaptiveOn, latency, false, 1.0, learnAt);
+        const auto learnReport = lastLearnReport;
+        const auto withLearn = heard (k.audio, learnedOut, k.onsets, from, rate);
+        std::printf ("       %-62s sin nada %+.2f (%2.0f %%) | Adaptive %+.2f (%2.0f %%, peor %+.2f) | Aprendido %+.2f (%2.0f %%, peor %+.2f) | máximo %.2f (%2.0f %%) | %s\n",
+                     name.toRawUTF8(), off.meanCoherence, 100 * off.timeInPhase, live.meanCoherence, 100 * live.timeInPhase, live.worstCoherence,
+                     withLearn.meanCoherence, 100 * withLearn.timeInPhase, withLearn.worstCoherence, off.oracle, 100 * off.oracleTimeInPhase,
+                     learnReport.summary.toRawUTF8());
+        check (learnReport.hasTable && learnReport.bars == 8 && learnReport.hits >= 30 && (! c.repeats || (learnReport.used >= 30 && learnReport.missed <= 2)),
+               name + (c.repeats ? juce::String::fromUTF8 (": aprende los 8 compases y reconoce los golpes al reproducir")
+                                 : juce::String::fromUTF8 (": aprende los 8 compases (los golpes que no se repiten no los reconoce)")),
+               learnReport.summary + " (golpes " + juce::String (learnReport.hits) + ", reconocidos " + juce::String (learnReport.used)
+                   + ", no " + juce::String (learnReport.missed) + ")");
+        check (withLearn.meanCoherence >= live.meanCoherence - 0.01 && withLearn.worstCoherence >= live.worstCoherence - 0.05
+                   && (! c.repeats || withLearn.meanCoherence > 0.75 * off.oracle),
+               name + (c.repeats ? juce::String::fromUTF8 (": con lo aprendido, no peor que Adaptive y cerca del máximo posible (75 %)")
+                                 : juce::String::fromUTF8 (": con lo aprendido, no peor que Adaptive")),
+               juce::String (live.meanCoherence, 2) + juce::String::fromUTF8 (" → ") + juce::String (withLearn.meanCoherence, 2) + " (máximo "
+                   + juce::String (off.oracle, 2) + ")");
+    }
+
+    // Material real: loops de Splice (un clip de audio suena igual en cada vuelta), cada pareja a su tempo.
+    for (const auto& pair : realPairs())
+    {
+        if (onlyReal && ! juce::String::fromUTF8 (pair.name).contains (juce::SystemStats::getEnvironmentVariable ("APE_ONLY_REAL", {})))
+            continue;
+        const double loopSeconds = 32.0 * 60.0 / pair.bpm, total = 1.0 + 2.0 * loopSeconds + 2.0, measureFrom = 2.0 + loopSeconds;
+        std::vector<float> kick, bass;
+        if (! loadRealPair (pair, rate, total, kick, bass))
+            continue;
+        headBpm = pair.bpm;
+        const auto onsets = findOnsets (kick, rate);
+        int latency = 0;
+        const auto name = juce::String::fromUTF8 (pair.name);
+        const auto off = heard (kick, renderPlugin (rate, kick, bass, {}, latency), onsets, measureFrom, rate);
+        const auto live = heard (kick, renderPlugin (rate, kick, bass, adaptiveOn, latency), onsets, measureFrom, rate);
+        const auto withLearn = heard (kick, renderPlugin (rate, kick, bass, adaptiveOn, latency, false, 1.0, learnAt), onsets, measureFrom, rate);
+        const auto report = lastLearnReport;
+        headBpm = 120.0;
+        if (juce::SystemStats::getEnvironmentVariable ("APE_HITS", {}).isNotEmpty())
+            for (size_t h = 0; h < withLearn.perHit.size() && h < live.perHit.size(); ++h)
+                std::printf ("         golpe %5.2f s  beat %5.2f  Adaptive %+.2f  Aprendido %+.2f  máximo %.2f%s\n", withLearn.perHitOnset[h] / rate,
+                             std::fmod (withLearn.perHitOnset[h] / rate * pair.bpm / 60.0, 32.0), live.perHit[h], withLearn.perHit[h], off.perHitOracle[h],
+                             withLearn.perHit[h] < live.perHit[h] - 0.1 ? "   <--" : "");
+        std::printf ("       %-32s sin nada %+.2f (%2.0f %%) | Adaptive %+.2f (%2.0f %%, peor %+.2f) | Aprendido %+.2f (%2.0f %%, peor %+.2f) | máximo %.2f (%2.0f %%) | %s\n",
+                     name.toRawUTF8(), off.meanCoherence, 100 * off.timeInPhase, live.meanCoherence, 100 * live.timeInPhase, live.worstCoherence,
+                     withLearn.meanCoherence, 100 * withLearn.timeInPhase, withLearn.worstCoherence, off.oracle, 100 * off.oracleTimeInPhase,
+                     report.summary.toRawUTF8());
+        check (report.hasTable && withLearn.meanCoherence >= live.meanCoherence - 0.02 && withLearn.worstCoherence >= live.worstCoherence - 0.1,
+               name + juce::String::fromUTF8 (" (material real): aprende y con lo aprendido no queda peor que Adaptive"),
+               juce::String (live.meanCoherence, 2) + juce::String::fromUTF8 (" → ") + juce::String (withLearn.meanCoherence, 2) + " (máximo "
+                   + juce::String (off.oracle, 2) + ") " + report.summary);
+    }
+
+    if (onlyReal)
+        return;
+
+    // Lo aprendido se guarda con el proyecto (y vuelve al abrirlo), pero no va en los presets.
+    {
+        int latency = 0;
+        const auto bass = melodyBass (n, rate, { 55.0, 41.2, 49.0, 65.4 }, true, 0.5, 0.0);
+        renderPlugin (rate, k.audio, bass, adaptiveOn, latency, false, 1.0, learnAt);
+        const auto saved = lastState;
+        auto reopened = std::make_unique<ApeScapeProcessor>();
+        reopened->setStateInformation (saved.getData(), (int) saved.getSize());
+        const auto& table = reopened->getLearnedTable();
+        check (table.count >= 30 && table.bars == 8 && reopened->getLearnReport().hasTable,
+               juce::String::fromUTF8 ("Aprender: se guarda con el proyecto y vuelve al abrirlo"), juce::String (table.count) + " golpes");
+        check (! reopened->getStateAsXml().contains ("learned"), juce::String::fromUTF8 ("Aprender: no va en los presets ni en A/B"));
+    }
+
+    // Si el bajo ya no es el aprendido (otra melodía), no se usa lo aprendido y no empeora respecto a Adaptive.
+    {
+        int latency = 0;
+        auto bass = melodyBass (n, rate, { 55.0, 41.2, 49.0, 65.4 }, true, 0.5, 0.0);
+        const auto other = melodyBass (n, rate, { 73.4, 61.7, 46.2, 82.4 }, true, 0.5, 0.0);
+        for (int i = (int) (17.5 * rate); i < n; ++i)
+            bass[(size_t) i] = other[(size_t) i];
+        const auto live = heard (k.audio, renderPlugin (rate, k.audio, bass, adaptiveOn, latency), k.onsets, from, rate);
+        const auto learnedOut = renderPlugin (rate, k.audio, bass, adaptiveOn, latency, false, 1.0, learnAt);
+        const auto report = lastLearnReport;
+        const auto withLearn = heard (k.audio, learnedOut, k.onsets, from, rate);
+        check (report.missed >= 28 && withLearn.meanCoherence > live.meanCoherence - 0.03,
+               juce::String::fromUTF8 ("Aprender: si el bajo cambia de melodía, no reconoce esos golpes y queda como Adaptive"),
+               juce::String::fromUTF8 ("reconocidos ") + juce::String (report.used) + ", no " + juce::String (report.missed) + "; "
+                   + juce::String (live.meanCoherence, 2) + " vs " + juce::String (withLearn.meanCoherence, 2));
+    }
+
+    // Adaptive con Ø y con Delay puestos: elige el giro para el bajo tal como suena (antes no los tenía en cuenta).
+    {
+        int latency = 0;
+        const auto bass = melodyBass (n, rate, { 55.0, 41.2, 49.0, 65.4, 55.0, 73.4, 49.0, 41.2 }, true, 0.5, 0.0);
+        const auto base = heard (k.audio, renderPlugin (rate, k.audio, bass, adaptiveOn, latency), k.onsets, 2.0, rate);
+        const auto inverted = heard (k.audio, renderPlugin (rate, k.audio, bass, [] (ApeScapeProcessor& p) { setParam (p, "interaction", 1.0f); setParam (p, "align_invert", 1.0f); }, latency),
+                                     k.onsets, 2.0, rate);
+        const auto delayed = heard (k.audio, renderPlugin (rate, k.audio, bass, [] (ApeScapeProcessor& p) { setParam (p, "interaction", 1.0f); setParam (p, "align_delay", 4.0f); }, latency),
+                                    k.onsets, 2.0, rate);
+        check (inverted.meanCoherence > base.meanCoherence - 0.03 && delayed.meanCoherence > base.meanCoherence - 0.05,
+               juce::String::fromUTF8 ("Adaptive con Ø y con 4 ms de Delay: sigue poniendo en fase cada golpe"),
+               juce::String::fromUTF8 ("sin nada ") + juce::String (base.meanCoherence, 2) + juce::String::fromUTF8 (", con Ø ") + juce::String (inverted.meanCoherence, 2)
+                   + ", con Delay " + juce::String (delayed.meanCoherence, 2));
+    }
+}
+
 void runNotes()
 {
     const double rate = 48000.0, seconds = 16.0;
     const auto k = testsignals::make ("kick", rate, seconds);
     const int n = (int) k.audio.size();
-    const double twoPi = 2.0 * 3.141592653589793;
-    // Bajos de prueba. "ataque": la fase de la nota empieza de cero en cada golpe; "libre": oscilador que no se reinicia.
     const auto melody = [&] (std::vector<double> notes, bool retrigger, double noteSeconds, double offsetSeconds)
     {
-        std::vector<float> x ((size_t) n, 0.0f);
-        double phase = 0.0;
-        for (int i = 0; i < n; ++i)
-        {
-            const double t = (double) i / rate - offsetSeconds;
-            const int index = t < 0 ? 0 : (int) std::floor (t / noteSeconds);
-            const double f = notes[(size_t) index % notes.size()];
-            const double sinceNote = t < 0 ? t : t - index * noteSeconds;
-            if (retrigger)
-                phase = twoPi * f * std::max (0.0, sinceNote);
-            else
-                phase += twoPi * f / rate;
-            const double env = retrigger ? std::exp (-std::max (0.0, sinceNote) / 0.6) : 1.0;
-            x[(size_t) i] = (float) (0.45 * env * (std::sin (phase) + 0.3 * std::sin (2.0 * phase)));
-        }
-        return x;
+        return melodyBass (n, rate, std::move (notes), retrigger, noteSeconds, offsetSeconds);
     };
     struct Case { const char* name; std::vector<float> bass; bool steady; bool freeRunning; };
     std::vector<Case> cases = {
@@ -646,6 +822,12 @@ int main (int argc, char* argv[])
     if (argc > 1 && juce::String (argv[1]) == "notas")
     {
         runNotes();
+        std::printf (failures == 0 ? "\nTODO CORRECTO (0 fallos)\n" : "\nFALLOS: %d\n", failures);
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc > 1 && juce::String (argv[1]) == "aprender")
+    {
+        runLearn();
         std::printf (failures == 0 ? "\nTODO CORRECTO (0 fallos)\n" : "\nFALLOS: %d\n", failures);
         return failures == 0 ? 0 : 1;
     }

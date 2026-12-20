@@ -1,0 +1,35 @@
+﻿       Fase en graves tal como suena (+1 en fase) y % del tiempo en fase, de 18 s en adelante
+       misma nota (55 Hz), ataque en cada golpe                       sin nada -0.21 (36 %) | Adaptive +0.42 (77 %, peor +0.42) | Aprendido +0.42 (77 %, peor +0.42) | máximo 0.42 (75 %) | Aprendido: 8 c. · reconoce 36 de 36
+[PASS] misma nota (55 Hz), ataque en cada golpe: aprende los 8 compases y reconoce los golpes al reproducir  Aprendido: 8 c. · reconoce 36 de 36 (golpes 32, reconocidos 36, no 0)
+[PASS] misma nota (55 Hz), ataque en cada golpe: con lo aprendido, no peor que Adaptive y cerca del máximo posible (75 %)  0.42 → 0.42 (máximo 0.42)
+       misma nota (55 Hz), oscilador libre                            sin nada +0.01 (51 %) | Adaptive +0.42 (79 %, peor +0.39) | Aprendido +0.42 (76 %, peor +0.37) | máximo 0.46 (80 %) | Aprendido: 8 c. · reconoce 36 de 36
+[PASS] misma nota (55 Hz), oscilador libre: aprende los 8 compases y reconoce los golpes al reproducir  Aprendido: 8 c. · reconoce 36 de 36 (golpes 32, reconocidos 36, no 0)
+[PASS] misma nota (55 Hz), oscilador libre: con lo aprendido, no peor que Adaptive y cerca del máximo posible (75 %)  0.42 → 0.42 (máximo 0.46)
+       melodía (55-41-49-65 Hz), una nota por golpe, ataque          sin nada -0.23 (38 %) | Adaptive +0.29 (67 %, peor -0.08) | Aprendido +0.32 (68 %, peor -0.06) | máximo 0.37 (74 %) | Aprendido: 8 c. · reconoce 36 de 36
+[PASS] melodía (55-41-49-65 Hz), una nota por golpe, ataque: aprende los 8 compases y reconoce los golpes al reproducir  Aprendido: 8 c. · reconoce 36 de 36 (golpes 32, reconocidos 36, no 0)
+[PASS] melodía (55-41-49-65 Hz), una nota por golpe, ataque: con lo aprendido, no peor que Adaptive y cerca del máximo posible (75 %)  0.29 → 0.32 (máximo 0.37)
+       melodía (55-41-49-65 Hz), una nota por golpe, oscilador libre sin nada -0.03 (49 %) | Adaptive +0.30 (68 %, peor -0.19) | Aprendido +0.30 (68 %, peor -0.19) | máximo 0.38 (73 %) | Aprendido: 8 c. · reconoce 8 de 36
+[PASS] melodía (55-41-49-65 Hz), una nota por golpe, oscilador libre: aprende los 8 compases (los golpes que no se repiten no los reconoce)  Aprendido: 8 c. · reconoce 8 de 36 (golpes 32, reconocidos 8, no 28)
+[PASS] melodía (55-41-49-65 Hz), una nota por golpe, oscilador libre: con lo aprendido, no peor que Adaptive  0.30 → 0.30 (máximo 0.38)
+       melodía a corcheas, notas a contratiempo                      sin nada -0.08 (44 %) | Adaptive +0.20 (60 %, peor -0.07) | Aprendido +0.28 (66 %, peor -0.09) | máximo 0.36 (69 %) | Aprendido: 8 c. · reconoce 36 de 36
+[PASS] melodía a corcheas, notas a contratiempo: aprende los 8 compases y reconoce los golpes al reproducir  Aprendido: 8 c. · reconoce 36 de 36 (golpes 32, reconocidos 36, no 0)
+[PASS] melodía a corcheas, notas a contratiempo: con lo aprendido, no peor que Adaptive y cerca del máximo posible (75 %)  0.20 → 0.28 (máximo 0.36)
+       melodía, cada nota 20 ms antes del kick                       sin nada -0.22 (40 %) | Adaptive +0.26 (66 %, peor -0.09) | Aprendido +0.33 (71 %, peor -0.08) | máximo 0.38 (72 %) | Aprendido: 8 c. · reconoce 36 de 36
+[PASS] melodía, cada nota 20 ms antes del kick: aprende los 8 compases y reconoce los golpes al reproducir  Aprendido: 8 c. · reconoce 36 de 36 (golpes 32, reconocidos 36, no 0)
+[PASS] melodía, cada nota 20 ms antes del kick: con lo aprendido, no peor que Adaptive y cerca del máximo posible (75 %)  0.26 → 0.33 (máximo 0.38)
+       bajo eléctrico 120 + kick deep  sin nada +0.02 (51 %) | Adaptive +0.07 (54 %, peor -0.32) | Aprendido +0.10 (56 %, peor -0.19) | máximo 0.19 (62 %) | Aprendido: 8 c. · reconoce 38 de 38
+[PASS] bajo eléctrico 120 + kick deep (material real): aprende y con lo aprendido no queda peor que Adaptive  0.07 → 0.10 (máximo 0.19) Aprendido: 8 c. · reconoce 38 de 38
+       synth bass 120 + kick gaze       sin nada +0.06 (55 %) | Adaptive +0.19 (62 %, peor -0.19) | Aprendido +0.21 (61 %, peor -0.17) | máximo 0.36 (72 %) | Aprendido: 8 c. · reconoce 34 de 34
+[PASS] synth bass 120 + kick gaze (material real): aprende y con lo aprendido no queda peor que Adaptive  0.19 → 0.21 (máximo 0.36) Aprendido: 8 c. · reconoce 34 de 34
+       bajo house 128 + kick suelto     sin nada -0.01 (49 %) | Adaptive +0.19 (62 %, peor +0.00) | Aprendido +0.23 (64 %, peor +0.00) | máximo 0.33 (70 %) | Aprendido: 8 c. · reconoce 35 de 35
+[PASS] bajo house 128 + kick suelto (material real): aprende y con lo aprendido no queda peor que Adaptive  0.19 → 0.23 (máximo 0.33) Aprendido: 8 c. · reconoce 35 de 35
+       808 105 + kick suelto            sin nada -0.02 (51 %) | Adaptive +0.15 (59 %, peor -0.18) | Aprendido +0.20 (61 %, peor -0.18) | máximo 0.23 (62 %) | Aprendido: 8 c. · reconoce 35 de 35
+[PASS] 808 105 + kick suelto (material real): aprende y con lo aprendido no queda peor que Adaptive  0.15 → 0.20 (máximo 0.23) Aprendido: 8 c. · reconoce 35 de 35
+       synth bass 125 + kick suelto     sin nada -0.06 (46 %) | Adaptive +0.48 (79 %, peor -0.00) | Aprendido +0.48 (79 %, peor -0.00) | máximo 0.47 (79 %) | Aprendido: 8 c. · reconoce 8 de 35
+[PASS] synth bass 125 + kick suelto (material real): aprende y con lo aprendido no queda peor que Adaptive  0.48 → 0.48 (máximo 0.47) Aprendido: 8 c. · reconoce 8 de 35
+[PASS] Aprender: se guarda con el proyecto y vuelve al abrirlo  32 golpes
+[PASS] Aprender: no va en los presets ni en A/B  
+[PASS] Aprender: si el bajo cambia de melodía, no reconoce esos golpes y queda como Adaptive  reconocidos 0, no 36; 0.12 vs 0.12
+[PASS] Adaptive con Ø y con 4 ms de Delay: sigue poniendo en fase cada golpe  sin nada 0.29, con Ø 0.30, con Delay 0.31
+
+TODO CORRECTO (0 fallos)

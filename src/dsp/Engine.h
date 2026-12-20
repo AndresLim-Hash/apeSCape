@@ -139,6 +139,7 @@ public:
             qDelay[(size_t) c].prepare (maxDelay);
             hilbert[(size_t) c].prepare (sampleRate);
             alignDelay[(size_t) c].prepare (sampleRate, 21.0);
+            analysisDelay[(size_t) c].prepare (sampleRate, 21.0);
             splitter[(size_t) c].prepare (sampleRate);
         }
         for (int i = 0; i < factory::count; ++i)
@@ -164,6 +165,18 @@ public:
     float correlation() const noexcept { return publishedCorrelation.load (std::memory_order_relaxed); }
     AlignCapture& heardAlignCapture() noexcept { return heardCapture; }
     int adaptiveCorrections() const noexcept { return adaptive.correctionCount(); }
+
+    /** Aprender (hilo de la interfaz): pedir, anular, estado, y la tabla calculada (solo con el estado en `ready`). */
+    void requestLearn (double beats, int bars) noexcept { adaptive.requestLearn (beats, bars); }
+    void cancelLearn() noexcept { adaptive.cancelLearn(); }
+    LearnState learnStatus() const noexcept { return adaptive.learnStatus(); }
+    float learnFraction() const noexcept { return adaptive.learnFraction(); }
+    bool buildLearnedTable (LearnedTable& table) noexcept { return adaptive.buildLearnedTable (table); }
+    void setLearnedTable (const LearnedTable& table) noexcept { learnedMailbox.post (table); }
+    int learnedUses() const noexcept { return adaptive.learnedUses(); }
+    int learnedMisses() const noexcept { return adaptive.learnedMisses(); }
+    int learnedUsability() const noexcept { return adaptive.learnedUsability(); }
+    void resetLearnedCounters() noexcept { adaptive.resetLearnedCounters(); }
 
     /** Latencia algorítmica que hay que declarar al DAW con estos parámetros. Solo la añaden el modo Audio y Adaptive. */
     int latencySamples (const EngineParams& params) const noexcept
@@ -191,6 +204,7 @@ public:
         numChannels = std::min (numChannels, maxChannels);
         for (int s = 0; s < numStages; ++s)
             mailboxes[(size_t) s].collect (customTables[(size_t) s]);
+        learnedMailbox.collect (adaptive.learnedTable());
 
         const bool audioMode = params.mode == TriggerMode::audio;
         const bool adaptiveOn = params.interaction == Interaction::adaptive;
@@ -321,6 +335,8 @@ public:
                     monoI += inPhase[c];
                     monoQ += quadrature[c];
                 }
+                monoI /= std::max (1, numChannels);
+                monoQ /= std::max (1, numChannels);
                 if (adaptiveOn)
                 {
                     // Ganancia futura de la etapa 1 (la que manda en el bajo): conocida de antemano porque la forma es determinista.
@@ -333,8 +349,17 @@ public:
                             return 1.0f - mix * (1.0f - table.at (warpPhase (clock.phaseAt (i - totalDelay + ahead, sp.beatsPerCycle, sp.position), sp.curve)));
                         return stages[0].peekTriggered (table, cyclesPerSamplePerBeat / sp.beatsPerCycle, ahead, mix, sp.curve);
                     };
-                    angle = adaptive.process (kick, monoI / std::max (1, numChannels), monoQ / std::max (1, numChannels), adaptiveWindow,
-                                              manualRotation ? userAngle : 0.0f, gainAhead);
+                    // Adaptive analiza el bajo como se va a oír: con su polaridad y su Delay (girar, invertir y retrasar se pueden
+                    // hacer en cualquier orden). Sin esto, con Ø puesto elegía justo el giro que más resta.
+                    const double sign = params.invert ? -1.0 : 1.0;
+                    const double heardI = sign * analysisDelay[0].process ((float) monoI, alignSamples);
+                    const double heardQ = sign * analysisDelay[1].process ((float) monoQ, alignSamples);
+                    MusicalTime now;
+                    now.ppq = clock.ppqAt (i - totalDelay);
+                    now.bpm = transport.bpm;
+                    now.valid = transport.playing && transport.hasPpq;
+                    // La ventana es todo lo que tarda la entrada en sonar (en modo Audio, también su anticipación).
+                    angle = adaptive.process (kick, heardI, heardQ, totalDelay, manualRotation ? userAngle : 0.0f, gainAhead, gains[0], now);
                 }
                 // El giro se desliza por el camino más corto, como mucho media vuelta en 10 ms: el bajo no pierde volumen a mitad
                 // de camino (interpolar seno y coseno por separado lo vaciaba al girar 180°).
@@ -502,7 +527,8 @@ private:
     DelayLine sidechainDelay;
     std::array<DelayLine, maxChannels> plainDelay, iDelay, qDelay;
     std::array<HilbertNetwork, maxChannels> hilbert;
-    std::array<GlidingDelay, maxChannels> alignDelay;
+    std::array<GlidingDelay, maxChannels> alignDelay, analysisDelay;     // analysisDelay: I y Q del bajo para Adaptive
+    LearnedMailbox learnedMailbox;
     std::array<ThreeBandSplitter, maxChannels> splitter;
 
     std::array<PendingTrigger, maxPending> pending;

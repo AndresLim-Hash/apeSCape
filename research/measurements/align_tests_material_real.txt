@@ -17,11 +17,11 @@
 [PASS] bajo house 128 + kick suelto, Adaptive: no empeora la media, la mejora si hay margen y ningún golpe acaba mucho peor  0.05 → 0.16 (techo 0.36, peor golpe -0.67 → -0.31)
 [PASS] bajo house 128 + kick suelto: si cambia algo, la mejora es real  Delay 0.000 ms, normal, fase 0.0°, coherencia 0.091 → 0.091 | Auto: sin relación de fase clara
        808 105 + kick suelto: 25 ataques; lo mejor posible (búsqueda exhaustiva) 0.198 con 0.00 ms
-[PASS] 808 105 + kick suelto: nunca empeora  Delay 0.000 ms, invertido, fase 0.0°, coherencia -0.154 → 0.154 | Auto: 0,00 ms · invertido coherencia -0,266 → 0,296
+[PASS] 808 105 + kick suelto: nunca empeora  Delay 0.000 ms, invertido, fase 0.0°, coherencia -0.154 → 0.154 | Auto: 0,00 ms · invertido coherencia -0,266 → 0,250
 [PASS] 808 105 + kick suelto, bajo invertido: acaba igual de bien que el original  Delay 0.000 ms, normal, fase 0.0°, coherencia 0.154 → 0.154 | Auto: sin relación de fase clara
 [PASS] 808 105 + kick suelto, bajo adelantado 2,5 ms: acaba igual de bien o mejor  Delay 1.300 ms, invertido, fase 0.0°, coherencia -0.133 → 0.171 | Auto: 1,30 ms · invertido coherencia -0,234 → 0,300
 [PASS] 808 105 + kick suelto, Adaptive: no empeora la media, la mejora si hay margen y ningún golpe acaba mucho peor  -0.12 → 0.11 (techo 0.40, peor golpe -0.59 → -0.70)
-[PASS] 808 105 + kick suelto: si cambia algo, la mejora es real  Delay 0.000 ms, invertido, fase 0.0°, coherencia -0.154 → 0.154 | Auto: 0,00 ms · invertido coherencia -0,266 → 0,296
+[PASS] 808 105 + kick suelto: si cambia algo, la mejora es real  Delay 0.000 ms, invertido, fase 0.0°, coherencia -0.154 → 0.154 | Auto: 0,00 ms · invertido coherencia -0,266 → 0,250
        synth bass 125 + kick suelto: 30 ataques; lo mejor posible (búsqueda exhaustiva) 0.031 con 0.00 ms
 [PASS] synth bass 125 + kick suelto: nunca empeora  Delay 0.000 ms, normal, fase 0.0°, coherencia -0.025 → -0.025 | Auto: sin relación de fase clara
 [PASS] synth bass 125 + kick suelto, bajo invertido: acaba igual de bien que el original  Delay 0.000 ms, normal, fase 0.0°, coherencia 0.025 → 0.025 | Auto: sin relación de fase clara

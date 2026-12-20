@@ -255,6 +255,27 @@ Con más anticipación acierta mejor cuando la nota del bajo no es la del kick.<
 <div class="note"><b>Límite físico.</b> Si la nota del bajo no es la del kick, su fase relativa gira sola (41 Hz contra un kick de 50 Hz:
 una vuelta cada 110 ms). Ningún giro puede tenerlos en fase todo el rato: Adaptive los alinea donde más coinciden. Con la misma nota
 que el kick la alineación es casi completa.</div>
+<p>Adaptive tiene en cuenta la polaridad (Ø) y el Delay: elige el giro para el bajo tal como suena.</p>
+<h3>Aprender (dentro de Adaptive)</h3>
+<p>Adaptive solo ve lo que cabe en su anticipación; si la nota del bajo no es la del kick, adivina cómo sigue el golpe.
+<b>Aprender</b> lo sabe: con el proyecto sonando, elige <b>4 c.</b> u <b>8 c.</b> y pulsa <b>Aprender</b>. Graba esos compases de
+kick y bajo y calcula, para cada golpe, el giro de fase que mejor los suma en el cuerpo del golpe (250 ms). A partir de ahí, en
+cada golpe que reconoce (misma posición en el compás y la misma nota: lo comprueba en la anticipación antes de usarlo) aplica
+lo aprendido en el fondo del ducking, donde no se oye el cambio. Los golpes que no reconoce los decide Adaptive como siempre,
+y también aquellos en los que Adaptive ya acertaba.</p>
+<ul>
+  <li>Se guarda con el proyecto (no en los presets ni en A/B). <b>Olvidar</b> lo borra.</li>
+  <li>Necesita el transporte en marcha y sin saltos durante la grabación: el bucle del DAW tiene que ser igual o más largo que lo
+  que aprendes. Si se para o salta, lo dice y no cambia lo aprendido antes.</li>
+  <li>Si cambias el tempo o la anticipación, la etiqueta pide volver a aprender. Si cambias el bajo, deja de reconocer esos golpes.</li>
+  <li>Rinde con bajos que suenan igual en cada vuelta: clips de audio, samplers y sintes que reinician la fase en cada nota. Con un
+  oscilador libre cada nota empieza en otra fase y reconoce pocos golpes (esos los decide Adaptive).</li>
+</ul>
+<p>En las pruebas (8 compases, kick sintético a 120 BPM), con melodías que se repiten lo aprendido sube la coherencia de
+0,20–0,29 (Adaptive) a 0,28–0,33, frente a un máximo posible de 0,36–0,38 con un giro por golpe; con la misma nota llega al
+máximo. Con cinco parejas de loops reales (bajo eléctrico, synth bass, house, 808) queda igual o mejor que Adaptive (el 808, de
+0,15 a 0,20, con un máximo de 0,23). Sigue sin ser el 100 %: con dos notas distintas ningún giro constante los tiene en fase
+todo el golpe.</p>
 <p>Con Adaptive el bajo pasa siempre por la red de fase (no cambia el nivel de ninguna frecuencia; un impulso sale hasta 3 muestras
 más tarde), también la parte original de la Mezcla, para que las dos sumen sin filtro de peine.</p>
 <h3>Spectra</h3>
