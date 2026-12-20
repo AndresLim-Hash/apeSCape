@@ -136,14 +136,14 @@ private:
 };
 
 /** Graba golpes de kick con el bajo que suena con ellos, para el análisis de Auto. Empieza en un ataque real
-    del kick (no en la cola de uno que ya sonaba), guarda 80 ms antes y 180 ms después de cada uno y recoge
+    del kick (no en la cola de uno que ya sonaba), guarda 80 ms antes y 280 ms después de cada uno y recoge
     hasta `maxHits` golpes. La interfaz pide la grabación y la lee cuando está lista; el audio solo escribe.
     Termina sola: con todos los golpes, 5 s después del primero, o sin ninguno tras `giveUpSeconds` de audio. */
 class AlignCapture
 {
 public:
     static constexpr int maxHits = 8;                // unos dos compases a 120 BPM: un bajo con varias notas no engaña tanto
-    static constexpr double preMs = 80.0, postMs = 180.0;
+    static constexpr double preMs = 80.0, postMs = 280.0;     // 250 ms de ventana + 20 ms de margen de desfase
     static constexpr float minKick = 0.003f;         // -50 dBFS: por debajo, no es un kick que se pueda medir
 
     void prepare (double newSampleRate)

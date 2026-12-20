@@ -3,9 +3,9 @@
 // Cadena (Fase 7):
 //   entrada ─► retardo de anticipación ─► alineación (giro de fase · polaridad · Delay)
 //           ─► interacción (Spectra | RingMod) ─► etapas 1-3 (por banda si True Multiband) ─► etapa 4 ─► salida
-//   sidechain ─► detector (disparo por audio) · Adaptive · captura para Auto (kick y bajo sin procesar)
-//             └► retardado igual que la entrada ─► Spectra · RingMod · medidor de correlación · captura para
-//                comprobar Auto (kick y bajo tras la alineación, antes del ducking)
+//   sidechain ─► detector (disparo por audio) · Adaptive (corrección de fase golpe a golpe)
+//             └► retardado igual que la entrada ─► Spectra · RingMod · medidor de correlación · captura de Auto
+//                (kick y bajo tal como suenan a la salida, antes del Ceiling)
 #pragma once
 
 #include "adaptive/Adaptive.h"
@@ -119,8 +119,7 @@ public:
         spectra.prepare (sampleRate);
         ringMod.prepare (sampleRate);
         meter.prepare (sampleRate);
-        capture.prepare (sampleRate);
-        processedCapture.prepare (sampleRate);
+        heardCapture.prepare (sampleRate);
         stereo.prepare (sampleRate);
         ceiling.prepare (sampleRate);
         for (auto& up : meterUp)
@@ -149,7 +148,8 @@ public:
         recentPeak = 0.0f;
         peakDecay = (float) std::exp (-1.0 / (4.0 * sampleRate));
         fastSlew = (float) (1.0 / (0.002 * sampleRate));
-        rotationCoef = (float) (1.0 - std::exp (-1.0 / (0.0007 * sampleRate)));
+        angleStep = (float) (pi / (0.010 * sampleRate));
+        currentAngle = 0.0f;
         rotationMix = 0.0f;
         polarity = 1.0f;
         cosAngle = 1.0f;
@@ -159,11 +159,10 @@ public:
     /** Hilo de la interfaz: entrega una forma personalizada nueva para una etapa. */
     void setCustomShape (int stage, const Shape& shape) noexcept { mailboxes[(size_t) stage].post (shape); }
 
-    /** Hilo de la interfaz: lectura de la coherencia entre kick y bajo (-1..1) y capturas para Auto: la de la
-        entrada (kick y bajo sin procesar) y la de la salida de la alineación (para medir el antes y el después). */
+    /** Hilo de la interfaz: lectura de la coherencia entre kick y bajo (-1..1) y captura para Auto (kick y bajo tal como
+        suenan a la salida). */
     float correlation() const noexcept { return publishedCorrelation.load (std::memory_order_relaxed); }
-    AlignCapture& alignCapture() noexcept { return capture; }
-    AlignCapture& processedAlignCapture() noexcept { return processedCapture; }
+    AlignCapture& heardAlignCapture() noexcept { return heardCapture; }
     int adaptiveCorrections() const noexcept { return adaptive.correctionCount(); }
 
     /** Latencia algorítmica que hay que declarar al DAW con estos parámetros. Solo la añaden el modo Audio y Adaptive. */
@@ -242,7 +241,6 @@ public:
             for (int c = 0; c < numChannels; ++c)
                 mono += channels[c][i];
             mono /= (float) std::max (1, numChannels);
-            capture.process (kick, mono);
 
             // --- Disparos. Todo lo que sale va retrasado `totalDelay`, así que los disparos esperan lo mismo.
             if (params.mode == TriggerMode::midi)
@@ -306,9 +304,10 @@ public:
                                                                       params.mode == TriggerMode::midi && params.midiHold);
             }
 
-            // --- Giro de fase: solo se calcula si hace falta (o mientras se funde al apagarlo)
-            // Con Adaptive la red corre siempre (alimenta el análisis), pero el bajo solo pasa por ella si hay giro manual o corrección.
-            const bool rotationNeeded = manualRotation || (adaptiveOn && adaptive.isCorrecting());
+            // --- Giro de fase: solo se calcula si hace falta (o mientras se funde al apagarlo). Con Adaptive el bajo pasa siempre
+            // por la red de fase: así su giro 0 y los giros que decide son la misma señal girada (sin conmutar con el bajo directo,
+            // que en graves tiene otra fase).
+            const bool rotationNeeded = manualRotation || adaptiveOn;
             rotationMix = std::clamp (rotationMix + (rotationNeeded ? fastSlew : -fastSlew), 0.0f, 1.0f);
             const bool rotating = rotationMix > 0.0f || adaptiveOn;
             double inPhase[maxChannels] = {}, quadrature[maxChannels] = {};
@@ -334,11 +333,14 @@ public:
                             return 1.0f - mix * (1.0f - table.at (warpPhase (clock.phaseAt (i - totalDelay + ahead, sp.beatsPerCycle, sp.position), sp.curve)));
                         return stages[0].peekTriggered (table, cyclesPerSamplePerBeat / sp.beatsPerCycle, ahead, mix, sp.curve);
                     };
-                    angle = adaptive.process (kick, mono, monoI / std::max (1, numChannels), monoQ / std::max (1, numChannels), adaptiveWindow, gains[0],
+                    angle = adaptive.process (kick, monoI / std::max (1, numChannels), monoQ / std::max (1, numChannels), adaptiveWindow,
                                               manualRotation ? userAngle : 0.0f, gainAhead);
                 }
-                cosAngle += rotationCoef * (std::cos (angle) - cosAngle);
-                sinAngle += rotationCoef * (std::sin (angle) - sinAngle);
+                // El giro se desliza por el camino más corto, como mucho media vuelta en 10 ms: el bajo no pierde volumen a mitad
+                // de camino (interpolar seno y coseno por separado lo vaciaba al girar 180°).
+                currentAngle += std::clamp ((float) std::remainder (angle - currentAngle, 2.0 * pi), -angleStep, angleStep);
+                cosAngle = std::cos (currentAngle);
+                sinAngle = std::sin (currentAngle);
             }
             polarity += std::clamp (polarityTarget - polarity, -fastSlew, fastSlew);
 
@@ -349,7 +351,6 @@ public:
             else if (ringModOn)
                 ringMod.setModulator (alignedKick, params.ringMod);
 
-            float alignedMono = 0.0f;
             float dry[maxChannels] = {}, ducked[maxChannels] = {}, unducked[maxChannels] = {};
             for (int c = 0; c < numChannels; ++c)
             {
@@ -365,7 +366,6 @@ public:
                 // Siempre en la cadena: así tiene historia cuando se pide un retardo (no lee un búfer vacío) y puede
                 // deslizar desde 0. Con 0 ms devuelve la muestra tal cual.
                 y = alignDelay[(size_t) c].process (y, alignSamples);
-                alignedMono += y;
 
                 if (spectraOn)
                     y = spectra.processSample (y, c);
@@ -390,8 +390,6 @@ public:
                 }
                 ducked[c] = y;
             }
-            meter.process (alignedKick, alignedMono / (float) std::max (1, numChannels));
-            processedCapture.process (alignedKick, alignedMono / (float) std::max (1, numChannels));
 
             // --- Salida. Con todo en su valor neutro, la señal no pasa por ninguna operación.
             float out[maxChannels] = { ducked[0], ducked[1] };
@@ -418,6 +416,11 @@ public:
 
             if (numChannels == 2 && ! stereo.isNeutral())
                 stereo.process (out[0], out[1]);
+            // Auto mide lo que suena: el kick del sidechain alineado y el bajo a la salida (con ducking, multibanda, mezcla,
+            // Delay, polaridad y Fase), antes del Ceiling (que tiene su propia anticipación y solo toca los picos).
+            const float heardBass = numChannels == 2 ? 0.5f * (out[0] + out[1]) : out[0];
+            heardCapture.process (alignedKick, heardBass);
+            meter.process (alignedKick, heardBass);        // la luz mide lo mismo que Auto: lo que suena
             ceiling.process (out, numChannels, params.ceiling);
 
             for (int c = 0; c < numChannels; ++c)
@@ -483,7 +486,7 @@ private:
     Spectra spectra;
     RingMod ringMod;
     CorrelationMeter meter;
-    AlignCapture capture, processedCapture;
+    AlignCapture heardCapture;
     TriggerMode lastMode = TriggerMode::sync;
     bool adaptiveWasOn = false;
 
@@ -501,7 +504,7 @@ private:
     std::array<PendingTrigger, maxPending> pending;
     int pendingCount = 0;
     float recentPeak = 0.0f, peakDecay = 1.0f;      // el golpe más fuerte reciente, referencia de «fuerte» y «flojo»
-    float fastSlew = 1.0f, rotationCoef = 1.0f, rotationMix = 0.0f, polarity = 1.0f, cosAngle = 1.0f, sinAngle = 0.0f;
+    float fastSlew = 1.0f, angleStep = 1.0f, currentAngle = 0.0f, rotationMix = 0.0f, polarity = 1.0f, cosAngle = 1.0f, sinAngle = 0.0f;
     std::atomic<float> publishedCorrelation { 0.0f };
 
     // Salida y medidores

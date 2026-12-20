@@ -246,13 +246,12 @@ void alignmentTests (double rate)
         std::vector<float> early (kickTrack.size(), 0.0f);
         for (size_t n = 0; n + (size_t) lead < kickTrack.size(); ++n)
             early[n] = -0.7f * kickTrack[n + (size_t) lead];
-        ape::AlignCapture raw, processed;
+        ape::AlignCapture raw;
         raw.prepare (rate);
-        processed.prepare (rate);
         raw.request();
         for (size_t n = 0; n < kickTrack.size() && ! raw.isReady(); ++n)
             raw.process (kickTrack[n], early[n]);
-        const auto estimate = ape::estimateAlignment (raw, processed, 0.0, false);
+        const auto estimate = ape::estimateAlignment (raw, 0.0, false);
         check (estimate.status == ape::AlignStatus::ok && estimate.timeDefined && std::abs (estimate.delayMs - 1000.0 * lead / rate) < 0.005 && estimate.invert
                    && estimate.predicted > 0.99 && raw.hitCount() == ape::AlignCapture::maxHits,
                "Auto: encuentra el retardo (5 ms) y la polaridad invertida", estimate.delayMs);

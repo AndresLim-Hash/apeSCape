@@ -167,7 +167,7 @@ private:
     // Auto: grabar golpes -> analizar -> aplicar -> volver a medir (y deshacer si no mejoró).
     enum class AutoStage { idle, capturing, verifying };
     AutoStage autoStage = AutoStage::idle;
-    double autoStageStartedMs = 0.0, autoRawDoneMs = 0.0;
+    double autoStageStartedMs = 0.0;
     float autoPreviousDelay = 0.0f, autoPreviousPhase = 0.0f;
     bool autoPreviousInvert = false;
     AutoAlignReport autoReport;

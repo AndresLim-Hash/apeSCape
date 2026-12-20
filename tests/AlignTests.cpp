@@ -8,6 +8,7 @@
 
 #include <juce_audio_formats/juce_audio_formats.h>
 
+#include <complex>
 #include <cstdio>
 #include <functional>
 #include <random>
@@ -15,6 +16,8 @@
 namespace
 {
 int failures = 0;
+juce::String lastAutoSummary;
+ApeScapeProcessor::AutoAlignReport lastAutoReport;
 
 void check (bool ok, const juce::String& what, const juce::String& detail = {})
 {
@@ -401,6 +404,197 @@ void runReal()
     }
     std::printf ("       %d casos con material real\n", tested);
 }
+
+// --- Bajos con melodía y bajos de nota fija: ¿suman kick y bajo tal como suenan (con el ducking de la etapa 1), golpe a
+// golpe? Se compara sin nada, con Adaptive (corrección por golpe con anticipación) y con lo que deje Auto.
+struct HeardResult { double meanCoherence = 0, worstCoherence = 1, meanGainDb = 0, worstGainDb = 100, oracle = 0; int hits = 0, latency = 0; };
+
+std::vector<float> renderPlugin (double rate, const std::vector<float>& kick, const std::vector<float>& bass,
+                                 std::function<void (ApeScapeProcessor&)> setup, int& latency, bool pressAuto = false, double pressAt = 1.0)
+{
+    auto owner = std::make_unique<ApeScapeProcessor>();
+    auto& p = *owner;
+    Head head;
+    head.rate = rate;
+    juce::AudioProcessor::BusesLayout layout;
+    layout.inputBuses.add (juce::AudioChannelSet::stereo());
+    layout.inputBuses.add (juce::AudioChannelSet::stereo());
+    layout.outputBuses.add (juce::AudioChannelSet::stereo());
+    p.setBusesLayout (layout);
+    p.setPlayHead (&head);
+    p.setRateAndBufferSizeDetails (rate, 512);
+    p.prepareToPlay (rate, 512);
+    if (setup)
+        setup (p);
+    pump (300);
+    latency = p.getLatencySamples();
+    const int total = (int) kick.size(), block = 512;
+    std::vector<float> out ((size_t) total, 0.0f);
+    juce::MidiBuffer midi;
+    bool pressed = false;
+    for (int start = 0; start + block <= total; start += block)
+    {
+        if (pressAuto && ! pressed && start >= (int) (pressAt * rate))
+        {
+            setParam (p, "align_auto", 1.0f);
+            pressed = true;
+            pump (80);
+        }
+        juce::AudioBuffer<float> buffer (4, block);
+        for (int i = 0; i < block; ++i)
+        {
+            buffer.setSample (0, i, bass[(size_t) (start + i)]);
+            buffer.setSample (1, i, bass[(size_t) (start + i)]);
+            buffer.setSample (2, i, kick[(size_t) (start + i)]);
+            buffer.setSample (3, i, kick[(size_t) (start + i)]);
+        }
+        p.processBlock (buffer, midi);
+        for (int i = 0; i < block; ++i)
+            out[(size_t) (start + i)] = buffer.getSample (0, i);
+        head.samples += block;
+        if (pressed)
+            pump (2);
+    }
+    // El DAW compensa la latencia: se adelanta la salida lo que el plugin declara.
+    std::vector<float> aligned ((size_t) total, 0.0f);
+    for (int i = 0; i + latency < total; ++i)
+        aligned[(size_t) i] = out[(size_t) (i + latency)];
+    lastAutoSummary = p.getLastAutoAlign().summary.replace ("\n", " ");
+    lastAutoReport = p.getLastAutoAlign();
+    p.releaseResources();
+    return aligned;
+}
+
+// Analítica (FFT) de una señal ya filtrada.
+std::vector<std::complex<double>> analyticOf (const std::vector<double>& x)
+{
+    size_t size = 1;
+    while (size < x.size()) size <<= 1;
+    std::vector<std::complex<double>> a (size);
+    for (size_t i = 0; i < x.size(); ++i) a[i] = x[i];
+    ape::analysis::fft (a, false);
+    for (size_t i = 1; i < size; ++i) a[i] *= (i < size / 2 ? 2.0 : (i == size / 2 ? 1.0 : 0.0));
+    ape::analysis::fft (a, true);
+    return a;
+}
+
+// Por golpe (250 ms): «fase» = coseno medio de la diferencia de fase entre kick y bajo en graves, ponderado por lo que
+// suenan los dos a la vez (+1 en fase, -1 en contrafase; no depende de que el ducking quite el bajo al principio).
+// «techo» = lo mismo con el mejor giro de fase constante de ese golpe (lo máximo que puede dar una corrección por golpe).
+// «ganancia» = cuánto suma kick + bajo respecto a sumar sus energías (dB): el efecto audible.
+HeardResult heard (const std::vector<float>& kick, const std::vector<float>& out, const std::vector<int>& onsets, double fromSeconds, double rate)
+{
+    const auto k = lowBand (kick, rate), o = lowBand (out, rate);
+    const auto ka = analyticOf (k), oa = analyticOf (o);
+    HeardResult r;
+    double phaseSum = 0, gainSum = 0, oracleSum = 0;
+    const int window = (int) (0.25 * rate);
+    for (const int onset : onsets)
+    {
+        if (onset < (int) (fromSeconds * rate) || onset + window >= (int) k.size())
+            continue;
+        double kk = 0, oo = 0, ko = 0, weight = 0;
+        std::complex<double> cross;
+        for (int i = onset; i < onset + window; ++i)
+        {
+            kk += k[(size_t) i] * k[(size_t) i];
+            oo += o[(size_t) i] * o[(size_t) i];
+            ko += k[(size_t) i] * o[(size_t) i];
+            cross += ka[(size_t) i] * std::conj (oa[(size_t) i]);
+            weight += std::abs (ka[(size_t) i]) * std::abs (oa[(size_t) i]);
+        }
+        if (weight < 1.0e-12 || kk * oo < 1.0e-18)
+            continue;
+        const double phase = cross.real() / weight;
+        const double g = 10.0 * std::log10 ((kk + oo + 2.0 * ko) / (kk + oo));
+        phaseSum += phase;
+        gainSum += g;
+        oracleSum += std::abs (cross) / weight;
+        r.worstCoherence = std::min (r.worstCoherence, phase);
+        r.worstGainDb = std::min (r.worstGainDb, g);
+        ++r.hits;
+    }
+    if (r.hits > 0)
+    {
+        r.meanCoherence = phaseSum / r.hits;
+        r.meanGainDb = gainSum / r.hits;
+        r.oracle = oracleSum / r.hits;
+    }
+    return r;
+}
+
+void runNotes()
+{
+    const double rate = 48000.0, seconds = 16.0;
+    const auto k = testsignals::make ("kick", rate, seconds);
+    const int n = (int) k.audio.size();
+    const double twoPi = 2.0 * 3.141592653589793;
+    // Bajos de prueba. "ataque": la fase de la nota empieza de cero en cada golpe; "libre": oscilador que no se reinicia.
+    const auto melody = [&] (std::vector<double> notes, bool retrigger, double noteSeconds, double offsetSeconds)
+    {
+        std::vector<float> x ((size_t) n, 0.0f);
+        double phase = 0.0;
+        for (int i = 0; i < n; ++i)
+        {
+            const double t = (double) i / rate - offsetSeconds;
+            const int index = t < 0 ? 0 : (int) std::floor (t / noteSeconds);
+            const double f = notes[(size_t) index % notes.size()];
+            const double sinceNote = t < 0 ? t : t - index * noteSeconds;
+            if (retrigger)
+                phase = twoPi * f * std::max (0.0, sinceNote);
+            else
+                phase += twoPi * f / rate;
+            const double env = retrigger ? std::exp (-std::max (0.0, sinceNote) / 0.6) : 1.0;
+            x[(size_t) i] = (float) (0.45 * env * (std::sin (phase) + 0.3 * std::sin (2.0 * phase)));
+        }
+        return x;
+    };
+    struct Case { const char* name; std::vector<float> bass; bool steady; bool freeRunning; };
+    std::vector<Case> cases = {
+        { "misma nota (55 Hz), ataque en cada golpe", melody ({ 55.0 }, true, 0.5, 0.0), true, false },
+        { "misma nota (55 Hz), oscilador libre", melody ({ 55.0 }, false, 0.5, 0.0), true, true },
+        { "misma nota (50,3 Hz), oscilador libre", melody ({ 50.3 }, false, 0.5, 0.0), true, true },
+        { "melodía (55-41-49-65 Hz), una nota por golpe, ataque", melody ({ 55.0, 41.2, 49.0, 65.4, 55.0, 73.4, 49.0, 41.2 }, true, 0.5, 0.0), false, false },
+        { "melodía (55-41-49-65 Hz), una nota por golpe, oscilador libre", melody ({ 55.0, 41.2, 49.0, 65.4, 55.0, 73.4, 49.0, 41.2 }, false, 0.5, 0.0), false, true },
+        { "melodía a corcheas, notas a contratiempo", melody ({ 49.0, 55.0, 61.7, 41.2, 55.0, 46.2 }, true, 0.25, 0.125), false, false },
+        { "melodía, cada nota 20 ms antes del kick", melody ({ 55.0, 41.2, 49.0, 65.4 }, true, 0.5, -0.02), false, false },
+    };
+    std::printf ("       Fase en graves kick-bajo tal como suena (250 ms tras cada golpe; +1 en fase, -1 en contrafase), su techo con el mejor giro por golpe, y ganancia de la suma\n");
+    for (const auto& c : cases)
+    {
+        int latency = 0;
+        const auto plain = renderPlugin (rate, k.audio, c.bass, {}, latency);
+        const auto off = heard (k.audio, plain, k.onsets, 2.0, rate);
+        const auto adaptiveOut = renderPlugin (rate, k.audio, c.bass, [] (ApeScapeProcessor& p) { setParam (p, "interaction", 1.0f); }, latency);
+        const auto on = heard (k.audio, adaptiveOut, k.onsets, 2.0, rate);
+        const auto autoOut = renderPlugin (rate, k.audio, c.bass, {}, latency, true, 1.0);
+        const auto withAuto = heard (k.audio, autoOut, k.onsets, 9.0, rate);
+        const auto autoText = lastAutoSummary;
+        const auto autoReport = lastAutoReport;
+        std::printf ("       %-62s sin nada %+.2f (peor %+.2f, %+.1f dB) | techo por golpe %.2f | Adaptive %+.2f (peor %+.2f, %+.1f dB) | Auto %+.2f [%s]\n",
+                     juce::String::fromUTF8 (c.name).toRawUTF8(), off.meanCoherence, off.worstCoherence, off.meanGainDb, off.oracle,
+                     on.meanCoherence, on.worstCoherence, on.meanGainDb, withAuto.meanCoherence, autoText.toRawUTF8());
+        const auto name = juce::String::fromUTF8 (c.name);
+        const auto numbers = juce::String (off.meanCoherence, 2) + juce::String::fromUTF8 (" → ") + juce::String (on.meanCoherence, 2)
+                             + " (techo " + juce::String (off.oracle, 2) + ", peor golpe " + juce::String (off.worstCoherence, 2)
+                             + juce::String::fromUTF8 (" → ") + juce::String (on.worstCoherence, 2) + ")";
+        // Adaptive: corrige golpe a golpe y se acerca a lo máximo que permite un giro por golpe.
+        check (on.meanCoherence > off.meanCoherence + 0.2 && on.meanCoherence > (c.steady ? 0.8 : 0.6) * off.oracle && on.worstCoherence > off.worstCoherence,
+               "Adaptive, " + name + juce::String::fromUTF8 (": pone en fase cada golpe (cerca del techo) y el peor golpe mejora"), numbers);
+        // Auto: un ajuste fijo solo si de verdad mejora lo que suena; si la fase cambia en cada golpe, remite a Adaptive.
+        if (autoReport.applied)
+            check (withAuto.meanCoherence > off.meanCoherence + 0.1, "Auto, " + name + ": lo que aplica mejora lo que suena",
+                   juce::String (off.meanCoherence, 2) + juce::String::fromUTF8 (" → ") + juce::String (withAuto.meanCoherence, 2) + " | " + autoText);
+        else
+            check (autoReport.status == ape::AlignStatus::variesPerHit, "Auto, " + name + juce::String::fromUTF8 (": no aplica nada y remite a Adaptive"), autoText);
+        if (c.steady && ! c.freeRunning)
+            check (autoReport.applied && withAuto.meanCoherence > 0.9 * off.oracle,
+                   "Auto, " + name + juce::String::fromUTF8 (": misma nota con la misma fase en cada golpe, la pone en fase (cerca del techo)"),
+                   juce::String (withAuto.meanCoherence, 2) + " de " + juce::String (off.oracle, 2));
+        if (c.freeRunning)
+            check (autoReport.status == ape::AlignStatus::variesPerHit, "Auto, " + name + juce::String::fromUTF8 (": dice que la fase cambia en cada golpe"), autoText);
+    }
+}
 }
 
 int main (int argc, char* argv[])
@@ -408,6 +602,12 @@ int main (int argc, char* argv[])
     juce::ScopedJuceInitialiser_GUI init;
     std::setvbuf (stdout, nullptr, _IONBF, 0);
     const bool quick = argc > 1 && juce::String (argv[1]) == "rapido";
+    if (argc > 1 && juce::String (argv[1]) == "notas")
+    {
+        runNotes();
+        std::printf (failures == 0 ? "\nTODO CORRECTO (0 fallos)\n" : "\nFALLOS: %d\n", failures);
+        return failures == 0 ? 0 : 1;
+    }
     if (argc > 1 && juce::String (argv[1]) == "real")
     {
         runReal();
