@@ -1,0 +1,27 @@
+Phase lock en Ableton Live 12 Suite (2026-12-21), en tiempo real
+==================================================================
+Montaje: kick 120 BPM y bajo melódico con ataque (8 notas: 55, 41.2, 49, 65.4, 55, 73.4, 49, 41.2 Hz), 48 kHz.
+apeSCape en la pista del bajo, sidechain = pista del kick (Post FX), Interacción = Adaptive, Anticip. 100 ms.
+La salida de las dos pistas se graba en dos pistas de audio (Post Mixer), así que kick y bajo llevan la
+compensación de latencia de Ableton igual que en el máster. Medida: ApeAlignTests.exe archivo kick bajo desde hasta.
+
+Pase 1, Phase lock encendido (2-34 s, 64 golpes):
+  fase +0.95, en fase 98 % del tiempo, peor golpe +0.89
+Pase 2, Phase lock apagado = solo Adaptive (2-38 s, 72 golpes):
+  fase +0.29, en fase 68 % del tiempo, peor golpe -0.07
+(El banco de pruebas daba 0.29 -> 0.95 para este mismo caso: coincide.)
+
+Pase 3, conmutando el botón durante la reproducción (ventanas de 2 s):
+  apagado 0.27-0.32 | encendido (12-16 s) 0.94-0.96 | apagado | encendido (24-26 s) 0.93 | apagado
+  Cambios detectados en 11.99 s (on), 17.24 s (off), 22.49 s (on), 27.61 s (off).
+
+Clics al conmutar (energía >1 kHz en ±10 ms frente a los dos estados estables en el mismo punto del patrón):
+  encender en 11.99 s: -3.3 dB (sin clic: el ángulo arranca en el de Adaptive y el lazo lo lleva)
+  apagar   en 17.24 s: +22.8 dB  <-- CLIC. Coincide con un fundido de 2 ms (residuo 0.0016) entre dos
+                       salidas que en ese instante difieren 0.155 (el 68 % del pico del bajo): apagado en mitad de un golpe.
+  encender en 22.49 s: -3.4 dB
+  apagar   en 27.61 s: +2.8 dB (la diferencia entre estados era 0.014: entre golpes, inaudible)
+Conclusión: apagar Phase lock en mitad de un golpe produce un clic (lockMix baja en 2 ms). Encenderlo no.
+
+Medidor de fase de apeSCape (Alineación) en la misma sesión: +0.57 tras el pase con Phase lock, +0.04 tras el pase sin él.
+CPU de Ableton durante la grabación: 6 %. Latencia mostrada por el plugin: 100.0 ms.

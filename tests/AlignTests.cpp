@@ -1262,6 +1262,23 @@ int main (int argc, char* argv[])
         std::printf (failures == 0 ? "\nTODO CORRECTO (0 fallos)\n" : "\nFALLOS: %d\n", failures);
         return failures == 0 ? 0 : 1;
     }
+    if (argc > 5 && juce::String (argv[1]) == "archivo")
+    {
+        // Medida de una grabación (por ejemplo, de Ableton): kick y bajo tal como sonaron, de `desde` a `hasta` segundos.
+        // Uso: ApeAlignTests.exe archivo kick.wav bajo.wav desde hasta
+        const double rate = 48000.0, from = juce::String (argv[4]).getDoubleValue(), to = juce::String (argv[5]).getDoubleValue();
+        auto kick = loadMono (juce::File (juce::String (argv[2])), rate, to), bass = loadMono (juce::File (juce::String (argv[3])), rate, to);
+        if (kick.empty() || bass.empty())
+        {
+            std::printf ("no se pueden leer los archivos\n");
+            return 1;
+        }
+        const auto onsets = findOnsets (kick, rate);
+        const auto r = heard (kick, bass, onsets, from, rate);
+        std::printf ("%s - %s s: %d golpes, fase %+.2f (en fase %.0f %% del tiempo, peor golpe %+.2f), máximo con un giro fijo por golpe %.2f\n",
+                     argv[4], argv[5], r.hits, r.meanCoherence, 100.0 * r.timeInPhase, r.worstCoherence, r.oracle);
+        return 0;
+    }
     if (argc > 1 && juce::String (argv[1]) == "fase")
     {
         runPhaseLock();
