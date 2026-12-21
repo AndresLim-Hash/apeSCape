@@ -9,6 +9,7 @@
 #pragma once
 
 #include "adaptive/Adaptive.h"
+#include "adaptive/PhaseLock.h"
 #include "ceiling/Ceiling.h"
 #include "core/DelayLine.h"
 #include "core/StageEngine.h"
@@ -68,6 +69,7 @@ struct EngineParams
     // Interacción (excluyentes)
     Interaction interaction = Interaction::off;
     float adaptiveLookaheadMs = 100.0f;  // latencia del modo Adaptive
+    bool phaseLock = false;              // Adaptive engancha el subgrave a la fase del kick (cambia su tono durante el golpe)
     SpectraParams spectra;
     RingModParams ringMod;
 
@@ -144,6 +146,9 @@ public:
         }
         for (int i = 0; i < factory::count; ++i)
             factoryTables[(size_t) i].render (factory::shape (i));
+        phaseLock.prepare (sampleRate, maxDelay);
+        lockMix = 0.0f;
+        lockAngle = 0.0;
 
         pendingCount = 0;
         recentPeak = 0.0f;
@@ -227,6 +232,8 @@ public:
         {
             adaptiveWasOn = adaptiveOn;
             adaptive.reset();
+            phaseLock.reset();
+            lockMix = 0.0f;
         }
         if (params.multiband)
             for (int c = 0; c < numChannels; ++c)
@@ -360,6 +367,15 @@ public:
                     now.valid = transport.playing && transport.hasPpq;
                     // La ventana es todo lo que tarda la entrada en sonar (en modo Audio, también su anticipación).
                     angle = adaptive.process (kick, heardI, heardQ, totalDelay, manualRotation ? userAngle : 0.0f, gainAhead, gains[0], now);
+
+                    // Phase lock: el subgrave de lo que sale (rama I de la red) sigue la fase del kick mientras suena. Corre siempre con
+                    // Adaptive, para tener historia cuando se sube la cantidad.
+                    phaseLock.push (kick, inPhase, numChannels);
+                    const bool lockWanted = params.phaseLock;
+                    if (lockWanted && lockMix <= 0.0f)
+                        phaseLock.setAngle (currentAngle);      // entra desde el giro de Adaptive, sin salto
+                    lockAngle = phaseLock.step (totalDelay, (int) std::lround (alignSamples), sign);
+                    lockMix = std::clamp (lockMix + (lockWanted ? fastSlew : -fastSlew), 0.0f, 1.0f);
                 }
                 // El giro se desliza por el camino más corto, como mucho media vuelta en 10 ms: el bajo no pierde volumen a mitad
                 // de camino (interpolar seno y coseno por separado lo vaciaba al girar 180°).
@@ -386,6 +402,14 @@ public:
                     const float iDelayed = totalDelay > 0 ? iDelay[(size_t) c].process ((float) inPhase[c], totalDelay) : (float) inPhase[c];
                     const float qDelayed = totalDelay > 0 ? qDelay[(size_t) c].process ((float) quadrature[c], totalDelay) : (float) quadrature[c];
                     y += rotationMix * (cosAngle * iDelayed + sinAngle * qDelayed - y);
+                    if (adaptiveOn && lockMix > 0.0f)
+                    {
+                        // El subgrave gira con el ángulo del enganche en vez del de Adaptive: Re{S (e^(i lock) - e^(i Adaptive))}.
+                        const auto sub = phaseLock.sub (c, totalDelay);
+                        const double re = sub.real(), im = sub.imag();
+                        const double change = re * (std::cos (lockAngle) - cosAngle) - im * (std::sin (lockAngle) - sinAngle);
+                        y += rotationMix * lockMix * (float) change;
+                    }
                     // Con Adaptive el bajo procesado pasa siempre por la red de fase: la parte original de la Mezcla también, sin
                     // girar, para que las dos sumen sin filtro de peine.
                     if (adaptiveOn)
@@ -505,7 +529,10 @@ private:
     {
         if (params.interaction != Interaction::adaptive)
             return 0;
-        return (int) std::lround (std::clamp ((double) params.adaptiveLookaheadMs, 10.0, Adaptive::maxLookaheadMs) * 0.001 * sampleRate);
+        double ms = std::clamp ((double) params.adaptiveLookaheadMs, 10.0, Adaptive::maxLookaheadMs);
+        if (params.phaseLock)
+            ms = std::max (ms, PhaseLock::requiredLookaheadMs);      // el enganche necesita ver el kick por delante
+        return (int) std::lround (ms * 0.001 * sampleRate);
     }
 
     double sampleRate = 48000.0;
@@ -528,6 +555,9 @@ private:
     std::array<DelayLine, maxChannels> plainDelay, iDelay, qDelay;
     std::array<HilbertNetwork, maxChannels> hilbert;
     std::array<GlidingDelay, maxChannels> alignDelay, analysisDelay;     // analysisDelay: I y Q del bajo para Adaptive
+    PhaseLock phaseLock;
+    float lockMix = 0.0f;
+    double lockAngle = 0.0;
     LearnedMailbox learnedMailbox;
     std::array<ThreeBandSplitter, maxChannels> splitter;
 

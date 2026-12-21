@@ -253,8 +253,8 @@ El giro se desliza, sin cambios bruscos de volumen.</p>
 <p><b>Anticipación</b> (20 a 200 ms; 100 de inicio) es lo que mira por adelantado, y es latencia que se declara al DAW (la compensa).
 Con más anticipación acierta mejor cuando la nota del bajo no es la del kick.</p>
 <div class="note"><b>Límite físico.</b> Si la nota del bajo no es la del kick, su fase relativa gira sola (41 Hz contra un kick de 50 Hz:
-una vuelta cada 110 ms). Ningún giro puede tenerlos en fase todo el rato: Adaptive los alinea donde más coinciden. Con la misma nota
-que el kick la alineación es casi completa.</div>
+una vuelta cada 110 ms). Ningún giro fijo puede tenerlos en fase todo el rato: Adaptive los alinea donde más coinciden. Con la misma
+nota que el kick la alineación es casi completa. Para tenerlos en fase de verdad con notas distintas está <b>Phase lock</b>.</div>
 <p>Adaptive tiene en cuenta la polaridad (Ø) y el Delay: elige el giro para el bajo tal como suena.</p>
 <h3>Aprender (dentro de Adaptive)</h3>
 <p>Adaptive solo ve lo que cabe en su anticipación; si la nota del bajo no es la del kick, adivina cómo sigue el golpe.
@@ -276,6 +276,22 @@ y también aquellos en los que Adaptive ya acertaba.</p>
 máximo. Con cinco parejas de loops reales (bajo eléctrico, synth bass, house, 808) queda igual o mejor que Adaptive (el 808, de
 0,15 a 0,20, con un máximo de 0,23). Sigue sin ser el 100 %: con dos notas distintas ningún giro constante los tiene en fase
 todo el golpe.</p>
+<h3>Phase lock (dentro de Adaptive)</h3>
+<p>Estar en fase todo el golpe con notas distintas exige que el bajo suene, mientras dura el golpe, a la frecuencia del kick. Eso
+hace <b>Phase lock</b>: mientras suena el kick, el <b>subgrave del bajo</b> (por debajo de unos 100 Hz) sigue la fase del kick muestra
+a muestra; antes del golpe se gira hasta la fase con la que arranca el kick, y al acabar el golpe se queda donde está (entre golpes
+el tono no cambia). Lo que hay por encima de 100 Hz sigue con el giro de Adaptive.</p>
+<ul>
+  <li><b>El precio es el tono.</b> Durante el golpe el subgrave suena a la nota del kick: en las pruebas, de media 2–4 semitonos
+  de diferencia, y más en el ataque, cuando el kick aún barre desde arriba. Bajo el ducking se oye menos; escúchalo con el bajo
+  solo y decide.</li>
+  <li>Es un <b>interruptor</b>: seguir al kick «a medias» no mantiene la fase (medido: queda peor que Adaptive).</li>
+  <li>Necesita <b>80 ms</b> de anticipación: si la de Adaptive es menor, la sube (y la latencia con ella).</li>
+  <li>Tiene en cuenta la polaridad (Ø) y el Delay. Apagado, Adaptive suena exactamente igual que sin él.</li>
+</ul>
+<p>En las pruebas (fase en graves en los 250 ms que siguen a cada golpe, +1 = en fase) sube las melodías sintéticas de 0,20–0,42
+(Adaptive) a 0,89–0,95, en fase el 97–98 % del tiempo. Con loops reales: bajo house 0,10 → 0,87; 808 0,07 → 0,88; synth bass
+0,06 → 0,81 y 0,18 → 0,54; bajo eléctrico 0,05 → 0,48.</p>
 <p>Con Adaptive el bajo pasa siempre por la red de fase (no cambia el nivel de ninguna frecuencia; un impulso sale hasta 3 muestras
 más tarde), también la parte original de la Mezcla, para que las dos sumen sin filtro de peine.</p>
 <h3>Spectra</h3>
@@ -355,7 +371,7 @@ no iguala el volumen entre las dos.</p>
   <tr><th>Qué está activo</th><th>Latencia</th></tr>
   <tr><td>Sync, MIDI, Spectra, RingMod, True Multiband, Mono Maker, alineación</td><td>0</td></tr>
   <tr><td>Modo Audio</td><td>La Anticipación del detector: 5 ms de inicio (0 a 8)</td></tr>
-  <tr><td>Adaptive</td><td>+ su Anticipación: 100 ms de inicio (20 a 200)</td></tr>
+  <tr><td>Adaptive</td><td>+ su Anticipación: 100 ms de inicio (20 a 200; con Phase lock, al menos 80)</td></tr>
   <tr><td>Limitador</td><td>+ su Anticipación: 3 ms de inicio (0 a 5)</td></tr>
   <tr><td>Clips con sobremuestreo x4</td><td>+ 32 muestras</td></tr>
 </table>
@@ -369,6 +385,8 @@ desactivar el plugin no mueve la pista en el tiempo.</p>
   <li><b>CLAP en Reaper:</b> si cambias un ajuste que modifica la latencia mientras Reaper tiene el audio cerrado (por ejemplo, con la ventana en segundo plano) y renderizas justo después, el primer render puede empezar con el ducking fuera de sitio. El segundo sale bien. Con el VST3 no ocurre.</li>
   <li><b>Detector:</b> un golpe que cae encima de la cola del anterior puede detectarse hasta unos 4,6 ms tarde.</li>
   <li><b>Adaptive</b> con menos de 100 ms de anticipación puede corregir mal si kick y bajo no comparten frecuencias.</li>
+  <li><b>Phase lock</b> cambia el tono del subgrave durante cada golpe (es lo que cuesta estar en fase con notas distintas). Su efecto
+  se ha medido en el banco de pruebas; cómo se oye en una mezcla hay que juzgarlo de oído.</li>
   <li><b>Clips:</b> con el sobremuestreo x4 queda aliasing residual de unos −45 dB (clip duro) y −65 dB (clip suave) a 48 kHz; la salida queda 0,6 dB por debajo del techo.</li>
   <li>El multibanda no tiene modo de fase lineal, el limitador no es de pico real y la comparación A/B no compensa el volumen.</li>
   <li>Sin versión para macOS todavía.</li>

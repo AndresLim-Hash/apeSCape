@@ -751,6 +751,443 @@ void runLearn()
     }
 }
 
+// --- Prototipo de «phase lock» (solo en el banco de pruebas): mientras suena el kick, la banda de subgrave del bajo
+// sigue la fase del kick (es decir, cambia de frecuencia hasta la del kick) y al acabar el golpe se queda con el giro que
+// tenga. Fuera de los golpes no cambia nada. Se mide lo que suena y cuánto se desvía el tono del subgrave.
+// Uso: ApeAlignTests.exe fase. Por defecto, analíticas con 25 ms de anticipación (lo que Adaptive ya tiene de latencia).
+// APE_LOOKAHEAD_MS=0: ideal (FFT del archivo entero). APE_CAUSAL=1: sin anticipación (red de fase del plugin y filtros
+// causales). Otros: APE_SUB_HZ, APE_TRACK_MS, APE_RELEASE, APE_PRE_MS, APE_KICK_HZ, APE_KICK_ORDER, APE_WAV_DIR (escribe WAV).
+std::vector<std::complex<double>> analyticBand (const std::vector<float>& x, double rate, double hz)
+{
+    size_t size = 1;
+    while (size < x.size() + (size_t) rate) size <<= 1;
+    std::vector<std::complex<double>> a (size);
+    for (size_t i = 0; i < x.size(); ++i) a[i] = x[i];
+    ape::analysis::fft (a, false);
+    const double pi = 3.141592653589793;
+    for (size_t i = 0; i < size; ++i)
+    {
+        const double f = (double) i * rate / (double) size;
+        double g = i == 0 ? 1.0 : (i < size / 2 ? 2.0 : 0.0);
+        if (f > hz)
+            g *= f >= 1.3 * hz ? 0.0 : 0.5 + 0.5 * std::cos (pi * (f - hz) / (0.3 * hz));
+        a[i] *= g;
+    }
+    ape::analysis::fft (a, true);
+    a.resize (x.size());
+    return a;
+}
+
+// Analítica de la banda [lo, hi] con un filtro simétrico de ±lookahead (ventana de Hann): lo que se puede calcular en tiempo
+// real con esa latencia, sin error de fase.
+std::vector<std::complex<double>> analyticFir (const std::vector<float>& x, double rate, double lo, double hi, double lookaheadMs)
+{
+    const double pi = 3.141592653589793;
+    const int L = (int) (lookaheadMs * 0.001 * rate);
+    size_t size = 1;
+    while (size < x.size() + (size_t) (2 * L + 1)) size <<= 1;
+    std::vector<std::complex<double>> a (size), h (size);
+    for (size_t i = 0; i < x.size(); ++i) a[i] = x[i];
+    for (int m = -L; m <= L; ++m)
+    {
+        const double w = 0.5 + 0.5 * std::cos (pi * m / (L + 1.0));
+        const std::complex<double> v = m == 0 ? std::complex<double> (2.0 * (hi - lo) / rate, 0.0)
+                                              : (std::polar (1.0, 2.0 * pi * hi * m / rate) - std::polar (1.0, 2.0 * pi * lo * m / rate))
+                                                    / std::complex<double> (0.0, pi * m);
+        h[(size_t) ((m + (int) size) % (int) size)] = w * v;
+    }
+    ape::analysis::fft (a, false);
+    ape::analysis::fft (h, false);
+    for (size_t i = 0; i < size; ++i) a[i] *= h[i];
+    ape::analysis::fft (a, true);
+    a.resize (x.size());
+    return a;
+}
+
+struct LockSettings
+{
+    double maxSemis = 100.0;     // desvío de tono máximo del subgrave (semitonos); muy grande = sin límite
+    double subHz = 100.0;        // banda que se engancha
+    double trackMs = 1.0;        // rapidez con que sigue la fase del kick
+    double releaseLevel = 0.1;   // el golpe acaba cuando el kick (en graves) baja de esta fracción de su pico
+    double preMs = 20.0;         // antes del golpe, gira el subgrave hasta la fase de arranque (como Adaptive)
+    double kickHz = 160.0;       // paso bajo del kick para leer su fase (tiempo real)
+    bool kickFourth = false;     // 4.º orden (si no, 2.º: menos retardo que corregir; mide mejor)
+    double lookaheadMs = 0.0;    // > 0: analíticas con un filtro simétrico de esta anticipación (latencia)
+    bool causal = false;         // analítica con la red de fase del plugin y sin mirar el futuro (salvo el arranque)
+};
+
+struct LockStats { double meanSemis = 0, p95Semis = 0, over1 = 0, over3 = 0; };
+
+std::vector<float> phaseLock (const std::vector<float>& out, const std::vector<float>& kick, const std::vector<int>& onsets, double rate,
+                              const LockSettings& s, LockStats& stats, double fromSeconds)
+{
+    const int n = (int) out.size();
+    const double pi = 3.141592653589793, twoPi = 2.0 * pi;
+    std::vector<std::complex<double>> K, S;
+    std::vector<float> sub ((size_t) n);
+    if (! s.causal)
+    {
+        K = analyticBand (kick, rate, 160.0);
+        S = analyticBand (out, rate, s.subHz);
+        for (int i = 0; i < n; ++i) sub[(size_t) i] = (float) S[(size_t) i].real();
+    }
+    std::vector<float> whole = out;
+    if (s.causal)
+    {
+        // Lo que podría hacer el plugin en tiempo real: subgrave con un paso bajo, analíticas con la red de fase del plugin
+        // (I - jQ: con su convenio, Q va 90° por delante). Todo el bajo sale por la rama I (como ya hace con Adaptive) y el
+        // subgrave se cambia por su versión girada. La fase del kick se corrige con lo que la red y el paso bajo le añaden a
+        // su frecuencia instantánea.
+        LowPass ka (rate, s.kickHz, s.kickFourth ? 0.5412 : 0.7071), kb (rate, s.kickHz, 1.3066), sa (rate, s.subHz, 0.5412), sb (rate, s.subHz, 1.3066);
+        const auto kickFilter = [&] (double x) { const double a = ka.process (x); return s.kickFourth ? kb.process (a) : a; };
+        ape::HilbertNetwork kn, sn, wn;
+        kn.prepare (rate);
+        sn.prepare (rate);
+        wn.prepare (rate);
+        std::vector<double> chainI;
+        {
+            const double lo = std::tan (pi * 0.7 / rate), hi = std::tan (pi * 0.498);
+            const double ratio = std::pow (hi / lo, 1.0 / 19.0);
+            for (int j = 0; j < 20; j += 2)
+            {
+                const double t = lo * std::pow (ratio, (double) j);
+                chainI.push_back ((t - 1.0) / (t + 1.0));
+            }
+        }
+        const auto kickPath = [&] (double hz)
+        {
+            const auto z1 = std::polar (1.0, -twoPi * hz / rate), z2 = z1 * z1;
+            std::complex<double> h (1.0, 0.0);
+            for (const double c : chainI) h *= (c + z1) / (1.0 + c * z1);
+            for (const auto* f : { &ka, &kb })
+                if (f == &ka || s.kickFourth)
+                    h *= (f->b0 + f->b1 * z1 + f->b2 * z2) / (1.0 + f->a1 * z1 + f->a2 * z2);
+            return h;
+        };
+        K.resize ((size_t) n);
+        S.resize ((size_t) n);
+        double kickHz = 60.0;
+        std::complex<double> previousRaw;
+        for (int i = 0; i < n; ++i)
+        {
+            double ki = 0, kq = 0, si = 0, sq = 0, wi = 0, wq = 0;
+            kn.process (kickFilter (kick[(size_t) i]), ki, kq);
+            sn.process (sb.process (sa.process (out[(size_t) i])), si, sq);
+            wn.process (out[(size_t) i], wi, wq);
+            const std::complex<double> raw (ki, -kq);
+            // frecuencia instantánea del kick (con la fase sin corregir: la corrección cambia despacio)
+            if (std::abs (raw) > 1.0e-9 && std::abs (previousRaw) > 1.0e-9)
+            {
+                const double f = std::arg (raw * std::conj (previousRaw)) * rate / twoPi;
+                kickHz += (std::clamp (f, 20.0, 300.0) - kickHz) * (1.0 - std::exp (-1.0 / (0.002 * rate)));
+            }
+            previousRaw = raw;
+            const auto path = kickPath (kickHz);
+            K[(size_t) i] = raw * std::conj (path) / std::max (1.0e-12, std::abs (path));
+            S[(size_t) i] = { si, -sq };
+            sub[(size_t) i] = (float) si;
+            whole[(size_t) i] = (float) wi;
+        }
+    }
+    else if (s.lookaheadMs > 0.0)
+    {
+        K = analyticFir (kick, rate, 20.0, 160.0, s.lookaheadMs);
+        S = analyticFir (out, rate, 20.0, s.subHz, s.lookaheadMs);
+        for (int i = 0; i < n; ++i) sub[(size_t) i] = (float) S[(size_t) i].real();
+    }
+    else
+    {
+        K = analyticBand (kick, rate, 160.0);
+        S = analyticBand (out, rate, s.subHz);
+        for (int i = 0; i < n; ++i) sub[(size_t) i] = (float) S[(size_t) i].real();
+    }
+
+    // Ventanas: [golpe - pre, golpe) gira hasta el giro de arranque; [golpe, fin del golpe) sigue la fase del kick.
+    std::vector<int> windowEnd ((size_t) n, -1), preOf ((size_t) n, -1);
+    const int pre = (int) (s.preMs * 0.001 * rate);
+    for (size_t h = 0; h < onsets.size(); ++h)
+    {
+        const int onset = onsets[h], limit = std::min (n, h + 1 < onsets.size() ? onsets[h + 1] - pre : onset + (int) (0.4 * rate));
+        double peak = 0;
+        for (int i = onset; i < std::min (limit, onset + (int) (0.05 * rate)); ++i) peak = std::max (peak, std::abs (K[(size_t) i]));
+        int end = onset + (int) (0.005 * rate);
+        while (end < limit && std::abs (K[(size_t) end]) > s.releaseLevel * peak) ++end;
+        for (int i = onset; i < end; ++i) windowEnd[(size_t) i] = end;
+        for (int i = std::max (0, onset - pre); i < onset; ++i) preOf[(size_t) i] = onset;
+    }
+
+    const double alpha = 1.0 - std::exp (-1.0 / (s.trackMs * 0.001 * rate));
+    double theta = 0.0, bassHz = 50.0;
+    std::vector<float> y ((size_t) n);
+    std::vector<std::pair<double, double>> deviations;      // (semitonos, peso)
+    double weightSum = 0, semisSum = 0;
+    for (int i = 0; i < n; ++i)
+    {
+        if (i > 0 && std::abs (S[(size_t) i]) > 1.0e-9 && std::abs (S[(size_t) i - 1]) > 1.0e-9)
+        {
+            const double f = std::arg (S[(size_t) i] * std::conj (S[(size_t) i - 1])) * rate / twoPi;
+            bassHz += (std::clamp (f, 25.0, 200.0) - bassHz) * (1.0 - std::exp (-1.0 / (0.01 * rate)));
+        }
+        const double maxStep = twoPi * bassHz * (std::pow (2.0, s.maxSemis / 12.0) - 1.0) / rate;
+        double step = 0.0;
+        if (windowEnd[(size_t) i] >= 0)
+        {
+            const double target = std::arg (K[(size_t) i]) - std::arg (S[(size_t) i]);
+            step = alpha * std::remainder (target - theta, twoPi);
+        }
+        else if (preOf[(size_t) i] >= 0)
+        {
+            // Sin futuro en tiempo real tampoco: el plugin ya ve el kick antes de que suene el bajo (en modo Audio) y Adaptive lo
+            // predice; aquí se usa la fase 3 ms después del ataque.
+            const int at = std::min (n - 1, preOf[(size_t) i] + (int) (0.003 * rate));
+            const double target = std::arg (K[(size_t) at]) - std::arg (S[(size_t) at]);
+            const int left = preOf[(size_t) i] - i;
+            step = std::remainder (target - theta, twoPi) / (double) left;
+        }
+        step = std::clamp (step, -maxStep, maxStep);
+        theta = std::remainder (theta + step, twoPi);
+        const auto rotated = S[(size_t) i] * std::polar (1.0, theta);
+        y[(size_t) i] = (float) (whole[(size_t) i] - sub[(size_t) i] + rotated.real());
+        if (i >= (int) (fromSeconds * rate))
+        {
+            const double hz = step * rate / twoPi;
+            const double semis = std::abs (12.0 * std::log2 (std::max (1.0, bassHz + hz) / bassHz));
+            const double w = std::abs (S[(size_t) i]);
+            deviations.push_back ({ semis, w });
+            weightSum += w;
+            semisSum += w * semis;
+        }
+    }
+    if (weightSum > 0)
+    {
+        stats.meanSemis = semisSum / weightSum;
+        std::sort (deviations.begin(), deviations.end());
+        double acc = 0;
+        for (const auto& [semis, w] : deviations)
+        {
+            acc += w;
+            if (semis > 1.0) stats.over1 += w;
+            if (semis > 3.0) stats.over3 += w;
+            if (acc >= 0.95 * weightSum && stats.p95Semis == 0.0) stats.p95Semis = semis;
+        }
+        stats.over1 /= weightSum;
+        stats.over3 /= weightSum;
+    }
+    return y;
+}
+
+// Desvío de tono que el plugin le pone al subgrave: la diferencia de fase entre el subgrave de `out` y el de `reference` (el
+// mismo bajo con otro giro, con el mismo ducking) es el giro aplicado; su derivada es el cambio de frecuencia. En semitonos sobre
+// la nota del bajo (suavizada 20 ms), ponderado por lo que suena en `out`.
+LockStats pitchDeviation (const std::vector<float>& reference, const std::vector<float>& out, double rate, double fromSeconds)
+{
+    const auto a = analyticBand (reference, rate, 100.0), b = analyticBand (out, rate, 100.0);
+    const double twoPi = 2.0 * 3.141592653589793, fast = 1.0 - std::exp (-1.0 / (0.002 * rate)), slow = 1.0 - std::exp (-1.0 / (0.02 * rate));
+    double note = 50.0, shift = 0.0, weightSum = 0.0, sum = 0.0, top = 0.0;
+    for (const auto& v : a) top = std::max (top, std::abs (v));
+    std::vector<std::pair<double, double>> all;
+    for (size_t i = 1; i < a.size(); ++i)
+    {
+        const bool audible = std::abs (a[i]) > 1.0e-3 * top && std::abs (a[i - 1]) > 1.0e-3 * top;
+        if (audible)
+        {
+            note += (std::clamp (std::arg (a[i] * std::conj (a[i - 1])) * rate / twoPi, 15.0, 400.0) - note) * slow;
+            const auto turn = (b[i] * std::conj (a[i])) * std::conj (b[i - 1] * std::conj (a[i - 1]));
+            shift += (std::arg (turn) * rate / twoPi - shift) * fast;
+        }
+        if ((double) i < fromSeconds * rate || ! audible)
+            continue;
+        const double semis = std::abs (12.0 * std::log2 (std::max (1.0, note + shift) / note)), w = std::abs (b[i]);
+        all.push_back ({ semis, w });
+        weightSum += w;
+        sum += w * semis;
+    }
+    LockStats st;
+    if (weightSum <= 0.0)
+        return st;
+    st.meanSemis = sum / weightSum;
+    std::sort (all.begin(), all.end());
+    double acc = 0.0;
+    for (const auto& [semis, w] : all)
+    {
+        acc += w;
+        if (semis > 1.0) st.over1 += w;
+        if (semis > 3.0) st.over3 += w;
+        if (acc >= 0.95 * weightSum && st.p95Semis == 0.0) st.p95Semis = semis;
+    }
+    st.over1 /= weightSum;
+    st.over3 /= weightSum;
+    return st;
+}
+
+void runPhaseLock()
+{
+    const double rate = 48000.0, seconds = 12.0, from = 2.0;
+    const auto k = testsignals::make ("kick", rate, seconds);
+    const int n = (int) k.audio.size();
+    const auto adaptiveOn = [] (ApeScapeProcessor& p) { setParam (p, "interaction", 1.0f); };
+    struct Case { juce::String name; std::vector<float> kick, bass; std::vector<int> onsets; double from; bool synthetic = true; };
+    struct Result { juce::String name; bool synthetic; double adaptive, lock, adaptiveWorst, lockWorst; float zeroDifference; };
+    std::vector<Result> results;
+    std::vector<Case> cases = {
+        { "misma nota (55 Hz), ataque", k.audio, melodyBass (n, rate, { 55.0 }, true, 0.5, 0.0), k.onsets, from },
+        { juce::String::fromUTF8 ("melodía 55-41-49-65, ataque"), k.audio, melodyBass (n, rate, { 55.0, 41.2, 49.0, 65.4, 55.0, 73.4, 49.0, 41.2 }, true, 0.5, 0.0), k.onsets, from },
+        { juce::String::fromUTF8 ("melodía, oscilador libre"), k.audio, melodyBass (n, rate, { 55.0, 41.2, 49.0, 65.4, 55.0, 73.4, 49.0, 41.2 }, false, 0.5, 0.0), k.onsets, from },
+        { juce::String::fromUTF8 ("melodía a corcheas"), k.audio, melodyBass (n, rate, { 49.0, 55.0, 61.7, 41.2, 55.0, 46.2, 65.4, 49.0 }, true, 0.25, 0.125), k.onsets, from },
+    };
+    for (const auto& pair : realPairs())
+    {
+        Case c { juce::String::fromUTF8 (pair.name), {}, {}, {}, from, false };
+        if (! loadRealPair (pair, rate, seconds, c.kick, c.bass))
+            continue;
+        c.onsets = findOnsets (c.kick, rate);
+        cases.push_back (std::move (c));
+    }
+    const auto env = [] (const char* name, double fallback)
+    {
+        const auto v = juce::SystemStats::getEnvironmentVariable (name, {});
+        return v.isNotEmpty() ? v.getDoubleValue() : fallback;
+    };
+    LockSettings base;
+    base.subHz = env ("APE_SUB_HZ", base.subHz);
+    base.trackMs = env ("APE_TRACK_MS", base.trackMs);
+    base.releaseLevel = env ("APE_RELEASE", base.releaseLevel);
+    base.causal = env ("APE_CAUSAL", 0.0) > 0.5;
+    base.preMs = env ("APE_PRE_MS", base.preMs);
+    base.kickHz = env ("APE_KICK_HZ", base.kickHz);
+    base.kickFourth = env ("APE_KICK_ORDER", 2.0) > 3.0;
+    base.lookaheadMs = env ("APE_LOOKAHEAD_MS", 25.0);
+    if (base.causal)
+        base.preMs = env ("APE_PRE_MS", 0.0);      // sin anticipación no se puede girar antes del golpe
+    std::printf ("       Phase lock (%s): subgrave < %.0f Hz, sigue en %.1f ms, golpe hasta %.0f %% del pico. Fase +1 = en fase; %% del tiempo en fase;\n"
+                 "       desvío de tono del subgrave ponderado por lo que suena: medio / percentil 95 / %% del tiempo con más de 1 y de 3 semitonos\n",
+                 base.causal ? "tiempo real sin anticipación" : (base.lookaheadMs > 0 ? (juce::String ("anticipación ") + juce::String (base.lookaheadMs, 0) + " ms").toRawUTF8() : "ideal"), base.subHz, base.trackMs, 100.0 * base.releaseLevel);
+    for (const auto& c : cases)
+    {
+        int latency = 0;
+        const auto plain = renderPlugin (rate, c.kick, c.bass, {}, latency);
+        const auto off = heard (c.kick, plain, c.onsets, c.from, rate);
+        const auto live = heard (c.kick, renderPlugin (rate, c.kick, c.bass, adaptiveOn, latency), c.onsets, c.from, rate);
+        std::printf ("       %s\n         sin nada %+.2f (%2.0f %%) | Adaptive %+.2f (%2.0f %%) | máximo giro fijo %.2f (%2.0f %%)\n", c.name.toRawUTF8(),
+                     off.meanCoherence, 100 * off.timeInPhase, live.meanCoherence, 100 * live.timeInPhase, off.oracle, 100 * off.oracleTimeInPhase);
+        // El plugin: Adaptive con Phase lock encendido y apagado (apagado tiene que sonar igual que Adaptive solo).
+        const auto lockAt = [] (float on) { return [on] (ApeScapeProcessor& p) { setParam (p, "interaction", 1.0f); setParam (p, "adapt_lock", on); }; };
+        const auto adaptiveOut = renderPlugin (rate, c.kick, c.bass, adaptiveOn, latency);
+        const int adaptiveLatency = latency;
+        const auto lock100 = renderPlugin (rate, c.kick, c.bass, lockAt (1.0f), latency);
+        const int lockLatency = latency;
+        const auto lock0 = renderPlugin (rate, c.kick, c.bass, lockAt (0.0f), latency);
+        float difference = 0.0f;
+        for (size_t i = 0; i < lock0.size(); ++i) difference = std::max (difference, std::abs (lock0[i] - adaptiveOut[i]));
+        const auto r100 = heard (c.kick, lock100, c.onsets, c.from, rate);
+        // Desvío que añade Phase lock: contra la salida de Adaptive (las dos pasan por la red de fase, cuya dispersión se anula).
+        const auto d100 = pitchDeviation (adaptiveOut, lock100, rate, c.from);
+        std::printf ("         plugin: Adaptive + Phase lock %+.2f (%2.0f %%, peor %+.2f) | desvío de tono que añade: %.2f / %.2f st (>1 st %2.0f %%, >3 st %2.0f %%)"
+                     " | latencia %d -> %d muestras | apagado = Adaptive: diferencia %.1g\n",
+                     r100.meanCoherence, 100 * r100.timeInPhase, r100.worstCoherence, d100.meanSemis, d100.p95Semis, 100 * d100.over1, 100 * d100.over3,
+                     adaptiveLatency, lockLatency, (double) difference);
+        results.push_back ({ c.name, c.synthetic, live.meanCoherence, r100.meanCoherence, live.worstCoherence, r100.worstCoherence, difference });
+
+        const auto wavDir = juce::SystemStats::getEnvironmentVariable ("APE_WAV_DIR", {});
+        if (wavDir.isNotEmpty())
+        {
+            // Para escuchar: kick + bajo y bajo solo, con Adaptive y con Phase lock al 100 % (el plugin), a -6 dBFS de pico común.
+            const auto slug = c.name.retainCharacters ("abcdefghijklmnopqrstuvwxyz0123456789 ").trim().replaceCharacter (' ', '_');
+            const auto write = [&] (const juce::String& what, const std::vector<float>& bass, bool withKick)
+            {
+                juce::AudioBuffer<float> b (2, (int) bass.size());
+                float peak = 0.0f;
+                for (int i = 0; i < b.getNumSamples(); ++i)
+                {
+                    const float v = bass[(size_t) i] + (withKick ? c.kick[(size_t) i] : 0.0f);
+                    b.setSample (0, i, v);
+                    b.setSample (1, i, v);
+                    peak = std::max (peak, std::abs (v));
+                }
+                b.applyGain (peak > 0.0f ? 0.5f / peak : 1.0f);
+                const auto file = juce::File (wavDir).getChildFile (slug + "_" + what + ".wav");
+                file.deleteFile();
+                juce::WavAudioFormat wav;
+                std::unique_ptr<juce::AudioFormatWriter> writer (wav.createWriterFor (new juce::FileOutputStream (file), rate, 2, 24, {}, 0));
+                if (writer != nullptr)
+                    writer->writeFromAudioSampleBuffer (b, 0, b.getNumSamples());
+            };
+            write ("1_kick+bajo_Adaptive", adaptiveOut, true);
+            write ("2_kick+bajo_PhaseLock", lock100, true);
+            write ("3_bajo_solo_Adaptive", adaptiveOut, false);
+            write ("4_bajo_solo_PhaseLock", lock100, false);
+        }
+        if (juce::SystemStats::getEnvironmentVariable ("APE_PROTOTIPO", {}).isEmpty())
+            continue;
+        for (const double semis : { 100.0, 6.0, 3.0, 1.0, 0.5 })
+        {
+            auto settings = base;
+            settings.maxSemis = semis;
+            LockStats st;
+            const auto locked = phaseLock (plain, c.kick, c.onsets, rate, settings, st, c.from);
+            const auto r = heard (c.kick, locked, c.onsets, c.from, rate);
+            std::printf ("         prototipo %-9s %+.2f (%2.0f %%, peor %+.2f) | desvío %.2f / %.2f st, >1 st %2.0f %%, >3 st %2.0f %%\n",
+                         semis > 50 ? "sin límite" : (juce::String (semis, 1) + " st").toRawUTF8(), r.meanCoherence, 100 * r.timeInPhase, r.worstCoherence,
+                         st.meanSemis, st.p95Semis, 100 * st.over1, 100 * st.over3);
+        }
+    }
+
+    // Comprobaciones con el plugin: en fase casi todo el golpe; apagado, idéntico a Adaptive; y la anticipación mínima.
+    for (const auto& r : results)
+    {
+        const auto numbers = juce::String::fromUTF8 ("Adaptive ") + juce::String (r.adaptive, 2) + juce::String::fromUTF8 (" → con Phase lock ")
+                             + juce::String (r.lock, 2) + " (peor golpe " + juce::String (r.adaptiveWorst, 2) + juce::String::fromUTF8 (" → ")
+                             + juce::String (r.lockWorst, 2) + ")";
+        if (r.synthetic)
+            check (r.lock > 0.85 && r.lock > r.adaptive + 0.4 && r.lockWorst > r.adaptiveWorst,
+                   "Phase lock, " + r.name + juce::String::fromUTF8 (": kick y bajo en fase casi todo el golpe (> 0,85)"), numbers);
+        else
+            check (r.lock > r.adaptive + 0.25 && r.lockWorst > r.adaptiveWorst - 0.05,
+                   "Phase lock, " + r.name + juce::String::fromUTF8 (" (material real): mucho mejor que Adaptive y ningún golpe peor"), numbers);
+        check (r.zeroDifference == 0.0f, "Phase lock apagado, " + r.name + juce::String::fromUTF8 (": suena exactamente igual que Adaptive"),
+               juce::String (r.zeroDifference));
+    }
+    {
+        int latency = 0;
+        const auto& k0 = cases.front();
+        renderPlugin (rate, k0.kick, k0.bass, [] (ApeScapeProcessor& p) { setParam (p, "interaction", 1.0f); setParam (p, "adapt_look", 30.0f); }, latency);
+        const int without = latency;
+        const auto short30 = renderPlugin (rate, k0.kick, k0.bass, [] (ApeScapeProcessor& p)
+                                           { setParam (p, "interaction", 1.0f); setParam (p, "adapt_look", 30.0f); setParam (p, "adapt_lock", 1.0f); }, latency);
+        const auto r = heard (k0.kick, short30, k0.onsets, k0.from, rate);
+        check (without == (int) (0.030 * rate) && latency == (int) (0.080 * rate) && r.meanCoherence > 0.85,
+               juce::String::fromUTF8 ("Phase lock con Anticipación 30 ms: sube la latencia a 80 ms y sigue en fase"),
+               juce::String (without) + " -> " + juce::String (latency) + " muestras, fase " + juce::String (r.meanCoherence, 2));
+    }
+    // Ø y Delay puestos (analiza el bajo tal como suena) y otras frecuencias de muestreo (otro diezmado).
+    {
+        int latency = 0;
+        const auto& m = cases[1];
+        const auto with = [&] (const char* id, float value)
+        {
+            return heard (m.kick, renderPlugin (rate, m.kick, m.bass, [id, value] (ApeScapeProcessor& p)
+                                                { setParam (p, "interaction", 1.0f); setParam (p, "adapt_lock", 1.0f); setParam (p, id, value); }, latency),
+                          m.onsets, m.from, rate).meanCoherence;
+        };
+        const double inverted = with ("align_invert", 1.0f), delayed = with ("align_delay", 4.0f);
+        check (inverted > 0.85 && delayed > 0.85, juce::String::fromUTF8 ("Phase lock con Ø y con 4 ms de Delay: sigue en fase"),
+               juce::String::fromUTF8 ("con Ø ") + juce::String (inverted, 2) + ", con Delay " + juce::String (delayed, 2));
+    }
+    for (const double otherRate : { 44100.0, 96000.0 })
+    {
+        const auto k2 = testsignals::make ("kick", otherRate, seconds);
+        const auto bass2 = melodyBass ((int) k2.audio.size(), otherRate, { 55.0, 41.2, 49.0, 65.4, 55.0, 73.4, 49.0, 41.2 }, true, 0.5, 0.0);
+        int latency = 0;
+        const auto adaptive2 = heard (k2.audio, renderPlugin (otherRate, k2.audio, bass2, adaptiveOn, latency), k2.onsets, from, otherRate);
+        const auto locked2 = heard (k2.audio, renderPlugin (otherRate, k2.audio, bass2, [] (ApeScapeProcessor& p)
+                                                            { setParam (p, "interaction", 1.0f); setParam (p, "adapt_lock", 1.0f); }, latency),
+                                    k2.onsets, from, otherRate);
+        check (locked2.meanCoherence > 0.85, juce::String::fromUTF8 ("Phase lock a ") + juce::String (otherRate, 0) + juce::String::fromUTF8 (" Hz, melodía: en fase"),
+               juce::String (adaptive2.meanCoherence, 2) + juce::String::fromUTF8 (" → ") + juce::String (locked2.meanCoherence, 2));
+    }
+}
+
 void runNotes()
 {
     const double rate = 48000.0, seconds = 16.0;
@@ -822,6 +1259,12 @@ int main (int argc, char* argv[])
     if (argc > 1 && juce::String (argv[1]) == "notas")
     {
         runNotes();
+        std::printf (failures == 0 ? "\nTODO CORRECTO (0 fallos)\n" : "\nFALLOS: %d\n", failures);
+        return failures == 0 ? 0 : 1;
+    }
+    if (argc > 1 && juce::String (argv[1]) == "fase")
+    {
+        runPhaseLock();
         std::printf (failures == 0 ? "\nTODO CORRECTO (0 fallos)\n" : "\nFALLOS: %d\n", failures);
         return failures == 0 ? 0 : 1;
     }

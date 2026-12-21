@@ -130,6 +130,7 @@ std::vector<Config> configs()
         { "Audio (detector Complejo)", { { "trigger_mode", 2.0f }, { "det_algo", 1.0f } } },
         { "Fase manual 45 grados + Delay 3 ms", { { "align_phase", 45.0f }, { "align_delay", 3.0f } } },
         { "Audio + Adaptive", { { "trigger_mode", 2.0f }, { "interaction", 1.0f } } },
+        { "Audio + Adaptive + Phase lock", { { "trigger_mode", 2.0f }, { "interaction", 1.0f }, { "adapt_lock", 1.0f } } },
         { "Spectra", { { "interaction", 2.0f } } },
         { "RingMod", { { "interaction", 3.0f } } },
         { "Multibanda 24 dB/oct", { { "mb_on", 1.0f } } },

@@ -1,0 +1,199 @@
+Prototipo de phase lock (ApeAlignTests.exe fase), 2026-12-21. Tres versiones con el mismo material.
+
+       Phase lock (anticipaciÃ³n 25 ms): subgrave < 100 Hz, sigue en 1.0 ms, golpe hasta 10 % del pico. Fase +1 = en fase; % del tiempo en fase;
+       desvío de tono del subgrave ponderado por lo que suena: medio / percentil 95 / % del tiempo con más de 1 y de 3 semitonos
+       misma nota (55 Hz), ataque
+         sin nada -0.21 (36 %) | Adaptive +0.42 (77 %) | máximo giro fijo 0.42 (75 %)
+         lock sin límite +0.93 (98 %, peor +0.93) | desvío 1.69 / 2.97 st, >1 st 60 %, >3 st  4 %
+         lock 6.0 st    +0.93 (97 %, peor +0.93) | desvío 1.61 / 2.97 st, >1 st 60 %, >3 st  4 %
+         lock 3.0 st    +0.93 (97 %, peor +0.93) | desvío 1.52 / 2.97 st, >1 st 60 %, >3 st  4 %
+         lock 1.0 st    +0.76 (98 %, peor +0.76) | desvío 0.90 / 1.06 st, >1 st 84 %, >3 st  0 %
+         lock 0.5 st    +0.44 (80 %, peor +0.43) | desvío 0.43 / 0.51 st, >1 st  0 %, >3 st  0 %
+       melodía 55-41-49-65, ataque
+         sin nada -0.23 (38 %) | Adaptive +0.29 (67 %) | máximo giro fijo 0.38 (74 %)
+         lock sin límite +0.95 (99 %, peor +0.91) | desvío 2.59 / 6.66 st, >1 st 64 %, >3 st 32 %
+         lock 6.0 st    +0.94 (98 %, peor +0.90) | desvío 2.59 / 6.64 st, >1 st 65 %, >3 st 34 %
+         lock 3.0 st    +0.57 (81 %, peor +0.07) | desvío 2.13 / 3.63 st, >1 st 74 %, >3 st 20 %
+         lock 1.0 st    +0.35 (71 %, peor -0.03) | desvío 0.86 / 1.06 st, >1 st 81 %, >3 st  0 %
+         lock 0.5 st    +0.26 (63 %, peor -0.15) | desvío 0.43 / 0.51 st, >1 st  0 %, >3 st  0 %
+       melodía, oscilador libre
+         sin nada +0.07 (56 %) | Adaptive +0.32 (69 %) | máximo giro fijo 0.38 (74 %)
+         lock sin límite +0.94 (98 %, peor +0.89) | desvío 2.66 / 7.04 st, >1 st 63 %, >3 st 31 %
+         lock 6.0 st    +0.91 (97 %, peor +0.79) | desvío 2.60 / 6.66 st, >1 st 64 %, >3 st 33 %
+         lock 3.0 st    +0.55 (79 %, peor -0.57) | desvío 2.02 / 3.63 st, >1 st 70 %, >3 st 20 %
+         lock 1.0 st    +0.38 (72 %, peor +0.00) | desvío 0.83 / 1.06 st, >1 st 78 %, >3 st  0 %
+         lock 0.5 st    +0.16 (59 %, peor -0.80) | desvío 0.41 / 0.51 st, >1 st  0 %, >3 st  0 %
+       melodía a corcheas
+         sin nada -0.08 (44 %) | Adaptive +0.20 (60 %) | máximo giro fijo 0.36 (69 %)
+         lock sin límite +0.93 (99 %, peor +0.92) | desvío 2.70 / 6.21 st, >1 st 68 %, >3 st 42 %
+         lock 6.0 st    +0.88 (96 %, peor +0.81) | desvío 2.60 / 6.00 st, >1 st 69 %, >3 st 43 %
+         lock 3.0 st    +0.49 (77 %, peor -0.28) | desvío 2.14 / 3.63 st, >1 st 70 %, >3 st 34 %
+         lock 1.0 st    +0.24 (64 %, peor -0.05) | desvío 0.83 / 1.06 st, >1 st 79 %, >3 st  0 %
+         lock 0.5 st    -0.02 (50 %, peor -0.35) | desvío 0.41 / 0.51 st, >1 st  0 %, >3 st  0 %
+       bajo eléctrico 120 + kick deep
+         sin nada +0.04 (53 %) | Adaptive +0.05 (52 %) | máximo giro fijo 0.22 (64 %)
+         lock sin límite +0.09 (55 %, peor -0.34) | desvío 0.75 / 4.78 st, >1 st 13 %, >3 st  7 %
+         lock 6.0 st    +0.08 (55 %, peor -0.34) | desvío 0.55 / 5.08 st, >1 st 13 %, >3 st  7 %
+         lock 3.0 st    +0.05 (53 %, peor -0.35) | desvío 0.38 / 3.00 st, >1 st 13 %, >3 st  3 %
+         lock 1.0 st    +0.03 (52 %, peor -0.22) | desvío 0.15 / 1.06 st, >1 st 13 %, >3 st  0 %
+         lock 0.5 st    +0.03 (52 %, peor -0.22) | desvío 0.08 / 0.51 st, >1 st  0 %, >3 st  0 %
+       synth bass 120 + kick gaze
+         sin nada +0.06 (55 %) | Adaptive +0.18 (61 %) | máximo giro fijo 0.36 (72 %)
+         lock sin límite +0.59 (84 %, peor +0.20) | desvío 2.99 / 9.63 st, >1 st 41 %, >3 st 31 %
+         lock 6.0 st    +0.50 (78 %, peor +0.24) | desvío 2.90 / 9.26 st, >1 st 42 %, >3 st 36 %
+         lock 3.0 st    +0.39 (72 %, peor -0.04) | desvío 1.43 / 3.63 st, >1 st 44 %, >3 st 25 %
+         lock 1.0 st    +0.14 (59 %, peor -0.65) | desvío 0.47 / 1.06 st, >1 st 44 %, >3 st  0 %
+         lock 0.5 st    -0.03 (49 %, peor -0.41) | desvío 0.24 / 0.51 st, >1 st  0 %, >3 st  0 %
+       bajo house 128 + kick suelto
+         sin nada +0.04 (52 %) | Adaptive +0.10 (54 %) | máximo giro fijo 0.34 (71 %)
+         lock sin límite +0.87 (97 %, peor +0.61) | desvío 2.82 / 12.74 st, >1 st 38 %, >3 st 31 %
+         lock 6.0 st    +0.59 (83 %, peor +0.00) | desvío 2.34 / 9.26 st, >1 st 39 %, >3 st 34 %
+         lock 3.0 st    +0.35 (71 %, peor -0.32) | desvío 1.30 / 3.63 st, >1 st 40 %, >3 st 19 %
+         lock 1.0 st    +0.02 (50 %, peor -0.59) | desvío 0.42 / 1.06 st, >1 st 40 %, >3 st  0 %
+         lock 0.5 st    +0.01 (51 %, peor -0.65) | desvío 0.21 / 0.51 st, >1 st  0 %, >3 st  0 %
+       808 105 + kick suelto
+         sin nada -0.11 (44 %) | Adaptive +0.07 (55 %) | máximo giro fijo 0.42 (75 %)
+         lock sin límite +0.89 (96 %, peor +0.41) | desvío 2.12 / 9.49 st, >1 st 35 %, >3 st 28 %
+         lock 6.0 st    +0.74 (90 %, peor +0.33) | desvío 2.12 / 9.26 st, >1 st 35 %, >3 st 30 %
+         lock 3.0 st    +0.30 (66 %, peor -0.18) | desvío 1.25 / 3.63 st, >1 st 38 %, >3 st 24 %
+         lock 1.0 st    +0.10 (56 %, peor -0.59) | desvío 0.40 / 1.06 st, >1 st 38 %, >3 st  0 %
+         lock 0.5 st    +0.06 (54 %, peor -0.43) | desvío 0.20 / 0.51 st, >1 st  0 %, >3 st  0 %
+       synth bass 125 + kick suelto
+         sin nada +0.01 (51 %) | Adaptive +0.06 (53 %) | máximo giro fijo 0.24 (65 %)
+         lock sin límite +0.80 (92 %, peor -0.00) | desvío 3.61 / 14.77 st, >1 st 51 %, >3 st 37 %
+         lock 6.0 st    +0.37 (69 %, peor -0.00) | desvío 3.08 / 9.26 st, >1 st 54 %, >3 st 47 %
+         lock 3.0 st    +0.23 (61 %, peor -0.00) | desvío 1.76 / 3.63 st, >1 st 56 %, >3 st 22 %
+         lock 1.0 st    +0.10 (55 %, peor -0.20) | desvío 0.58 / 1.06 st, >1 st 55 %, >3 st  0 %
+         lock 0.5 st    -0.05 (47 %, peor -0.37) | desvío 0.29 / 0.51 st, >1 st  0 %, >3 st  0 %
+
+       Phase lock (ideal): subgrave < 100 Hz, sigue en 1.0 ms, golpe hasta 10 % del pico. Fase +1 = en fase; % del tiempo en fase;
+       desvío de tono del subgrave ponderado por lo que suena: medio / percentil 95 / % del tiempo con más de 1 y de 3 semitonos
+       misma nota (55 Hz), ataque
+         sin nada -0.21 (36 %) | Adaptive +0.42 (77 %) | máximo giro fijo 0.42 (75 %)
+         lock sin límite +0.96 (99 %, peor +0.96) | desvío 2.85 / 5.18 st, >1 st 75 %, >3 st 43 %
+         lock 6.0 st    +0.91 (96 %, peor +0.90) | desvío 2.68 / 5.18 st, >1 st 75 %, >3 st 43 %
+         lock 3.0 st    +0.89 (95 %, peor +0.88) | desvío 2.44 / 3.63 st, >1 st 77 %, >3 st 50 %
+         lock 1.0 st    +0.41 (79 %, peor -0.41) | desvío 0.90 / 1.06 st, >1 st 85 %, >3 st  0 %
+         lock 0.5 st    +0.47 (81 %, peor +0.47) | desvío 0.43 / 0.51 st, >1 st  0 %, >3 st  0 %
+       melodía 55-41-49-65, ataque
+         sin nada -0.23 (38 %) | Adaptive +0.29 (67 %) | máximo giro fijo 0.38 (74 %)
+         lock sin límite +0.97 (99 %, peor +0.93) | desvío 3.24 / 6.76 st, >1 st 71 %, >3 st 51 %
+         lock 6.0 st    +0.91 (96 %, peor +0.80) | desvío 3.19 / 6.65 st, >1 st 73 %, >3 st 54 %
+         lock 3.0 st    +0.44 (71 %, peor -0.39) | desvío 2.54 / 3.63 st, >1 st 80 %, >3 st 37 %
+         lock 1.0 st    +0.38 (74 %, peor -0.12) | desvío 0.88 / 1.06 st, >1 st 84 %, >3 st  0 %
+         lock 0.5 st    +0.25 (63 %, peor -0.18) | desvío 0.43 / 0.51 st, >1 st  0 %, >3 st  0 %
+       melodía, oscilador libre
+         sin nada +0.07 (56 %) | Adaptive +0.32 (69 %) | máximo giro fijo 0.38 (74 %)
+         lock sin límite +0.94 (99 %, peor +0.90) | desvío 3.22 / 7.11 st, >1 st 68 %, >3 st 49 %
+         lock 6.0 st    +0.91 (98 %, peor +0.86) | desvío 3.13 / 6.69 st, >1 st 69 %, >3 st 52 %
+         lock 3.0 st    +0.63 (86 %, peor +0.03) | desvío 2.41 / 3.63 st, >1 st 76 %, >3 st 35 %
+         lock 1.0 st    +0.42 (76 %, peor +0.02) | desvío 0.83 / 1.06 st, >1 st 79 %, >3 st  0 %
+         lock 0.5 st    -0.00 (49 %, peor -0.80) | desvío 0.41 / 0.51 st, >1 st  0 %, >3 st  0 %
+       melodía a corcheas
+         sin nada -0.08 (44 %) | Adaptive +0.20 (60 %) | máximo giro fijo 0.36 (69 %)
+         lock sin límite +0.94 (99 %, peor +0.93) | desvío 3.32 / 7.01 st, >1 st 73 %, >3 st 56 %
+         lock 6.0 st    +0.89 (97 %, peor +0.72) | desvío 3.16 / 6.00 st, >1 st 74 %, >3 st 59 %
+         lock 3.0 st    +0.68 (91 %, peor +0.22) | desvío 2.44 / 3.63 st, >1 st 75 %, >3 st 44 %
+         lock 1.0 st    +0.12 (56 %, peor -0.42) | desvío 0.83 / 1.06 st, >1 st 80 %, >3 st  0 %
+         lock 0.5 st    -0.10 (45 %, peor -0.37) | desvío 0.41 / 0.51 st, >1 st  0 %, >3 st  0 %
+       bajo eléctrico 120 + kick deep
+         sin nada +0.04 (53 %) | Adaptive +0.05 (52 %) | máximo giro fijo 0.22 (64 %)
+         lock sin límite +0.66 (89 %, peor +0.25) | desvío 1.94 / 10.71 st, >1 st 24 %, >3 st 19 %
+         lock 6.0 st    +0.23 (64 %, peor -0.14) | desvío 1.61 / 9.26 st, >1 st 25 %, >3 st 19 %
+         lock 3.0 st    +0.15 (59 %, peor -0.05) | desvío 0.84 / 3.63 st, >1 st 27 %, >3 st 14 %
+         lock 1.0 st    +0.06 (54 %, peor -0.25) | desvío 0.28 / 1.06 st, >1 st 27 %, >3 st  0 %
+         lock 0.5 st    +0.05 (53 %, peor -0.17) | desvío 0.14 / 0.51 st, >1 st  0 %, >3 st  0 %
+       synth bass 120 + kick gaze
+         sin nada +0.06 (55 %) | Adaptive +0.18 (61 %) | máximo giro fijo 0.36 (72 %)
+         lock sin límite +0.67 (88 %, peor +0.30) | desvío 3.33 / 10.42 st, >1 st 44 %, >3 st 33 %
+         lock 6.0 st    +0.47 (77 %, peor +0.28) | desvío 3.05 / 9.26 st, >1 st 46 %, >3 st 38 %
+         lock 3.0 st    +0.39 (72 %, peor +0.03) | desvío 1.46 / 3.63 st, >1 st 45 %, >3 st 25 %
+         lock 1.0 st    +0.17 (60 %, peor -0.49) | desvío 0.48 / 1.06 st, >1 st 45 %, >3 st  0 %
+         lock 0.5 st    -0.03 (47 %, peor -0.48) | desvío 0.24 / 0.51 st, >1 st  0 %, >3 st  0 %
+       bajo house 128 + kick suelto
+         sin nada +0.04 (52 %) | Adaptive +0.10 (54 %) | máximo giro fijo 0.34 (71 %)
+         lock sin límite +0.88 (98 %, peor +0.57) | desvío 2.92 / 13.03 st, >1 st 37 %, >3 st 31 %
+         lock 6.0 st    +0.57 (81 %, peor -0.04) | desvío 2.41 / 9.26 st, >1 st 38 %, >3 st 34 %
+         lock 3.0 st    +0.28 (66 %, peor -0.34) | desvío 1.28 / 3.63 st, >1 st 39 %, >3 st 17 %
+         lock 1.0 st    +0.03 (52 %, peor -0.59) | desvío 0.42 / 1.06 st, >1 st 40 %, >3 st  0 %
+         lock 0.5 st    +0.04 (52 %, peor -0.57) | desvío 0.21 / 0.51 st, >1 st  0 %, >3 st  0 %
+       808 105 + kick suelto
+         sin nada -0.11 (44 %) | Adaptive +0.07 (55 %) | máximo giro fijo 0.42 (75 %)
+         lock sin límite +0.94 (98 %, peor +0.51) | desvío 2.02 / 9.64 st, >1 st 32 %, >3 st 26 %
+         lock 6.0 st    +0.80 (93 %, peor +0.51) | desvío 1.95 / 9.26 st, >1 st 32 %, >3 st 27 %
+         lock 3.0 st    +0.25 (62 %, peor -0.17) | desvío 1.12 / 3.63 st, >1 st 34 %, >3 st 18 %
+         lock 1.0 st    +0.13 (56 %, peor -0.58) | desvío 0.36 / 1.06 st, >1 st 35 %, >3 st  0 %
+         lock 0.5 st    +0.11 (58 %, peor -0.44) | desvío 0.18 / 0.51 st, >1 st  0 %, >3 st  0 %
+       synth bass 125 + kick suelto
+         sin nada +0.01 (51 %) | Adaptive +0.06 (53 %) | máximo giro fijo 0.24 (65 %)
+         lock sin límite +0.87 (96 %, peor +0.32) | desvío 3.85 / 14.29 st, >1 st 51 %, >3 st 40 %
+         lock 6.0 st    +0.41 (72 %, peor -0.10) | desvío 3.32 / 9.26 st, >1 st 55 %, >3 st 48 %
+         lock 3.0 st    +0.27 (64 %, peor -0.18) | desvío 1.80 / 3.63 st, >1 st 56 %, >3 st 25 %
+         lock 1.0 st    +0.11 (56 %, peor -0.13) | desvío 0.60 / 1.06 st, >1 st 58 %, >3 st  0 %
+         lock 0.5 st    -0.01 (48 %, peor -0.41) | desvío 0.30 / 0.51 st, >1 st  0 %, >3 st  0 %
+
+       Phase lock (tiempo real sin anticipación): subgrave < 100 Hz, sigue en 1.0 ms, golpe hasta 10 % del pico. Fase +1 = en fase; % del tiempo en fase;
+       desvío de tono del subgrave ponderado por lo que suena: medio / percentil 95 / % del tiempo con más de 1 y de 3 semitonos
+       misma nota (55 Hz), ataque
+         sin nada -0.21 (36 %) | Adaptive +0.42 (77 %) | máximo giro fijo 0.42 (75 %)
+         lock sin límite +0.69 (94 %, peor +0.69) | desvío 3.25 / 6.64 st, >1 st 71 %, >3 st 40 %
+         lock 6.0 st    +0.61 (89 %, peor +0.60) | desvío 2.58 / 6.20 st, >1 st 71 %, >3 st 40 %
+         lock 3.0 st    +0.54 (85 %, peor +0.54) | desvío 2.28 / 3.63 st, >1 st 73 %, >3 st 47 %
+         lock 1.0 st    +0.22 (64 %, peor -0.19) | desvío 0.89 / 1.06 st, >1 st 85 %, >3 st  0 %
+         lock 0.5 st    +0.28 (69 %, peor +0.24) | desvío 0.43 / 0.51 st, >1 st  0 %, >3 st  0 %
+       melodía 55-41-49-65, ataque
+         sin nada -0.23 (38 %) | Adaptive +0.29 (67 %) | máximo giro fijo 0.38 (74 %)
+         lock sin límite +0.71 (93 %, peor +0.51) | desvío 3.61 / 8.97 st, >1 st 72 %, >3 st 43 %
+         lock 6.0 st    +0.63 (88 %, peor +0.42) | desvío 3.11 / 7.83 st, >1 st 73 %, >3 st 45 %
+         lock 3.0 st    +0.34 (70 %, peor -0.17) | desvío 2.36 / 3.63 st, >1 st 78 %, >3 st 31 %
+         lock 1.0 st    +0.27 (65 %, peor -0.10) | desvío 0.86 / 1.06 st, >1 st 82 %, >3 st  0 %
+         lock 0.5 st    +0.21 (61 %, peor -0.16) | desvío 0.43 / 0.51 st, >1 st  0 %, >3 st  0 %
+       melodía, oscilador libre
+         sin nada +0.07 (56 %) | Adaptive +0.32 (69 %) | máximo giro fijo 0.38 (74 %)
+         lock sin límite +0.51 (83 %, peor -0.01) | desvío 3.60 / 8.86 st, >1 st 70 %, >3 st 44 %
+         lock 6.0 st    +0.39 (76 %, peor -0.20) | desvío 3.04 / 7.51 st, >1 st 70 %, >3 st 45 %
+         lock 3.0 st    +0.17 (63 %, peor -0.37) | desvío 2.30 / 3.63 st, >1 st 75 %, >3 st 30 %
+         lock 1.0 st    +0.04 (53 %, peor -0.61) | desvío 0.83 / 1.06 st, >1 st 80 %, >3 st  0 %
+         lock 0.5 st    +0.04 (53 %, peor -0.41) | desvío 0.41 / 0.51 st, >1 st  0 %, >3 st  0 %
+       melodía a corcheas
+         sin nada -0.08 (44 %) | Adaptive +0.20 (60 %) | máximo giro fijo 0.36 (69 %)
+         lock sin límite +0.56 (83 %, peor +0.30) | desvío 3.66 / 10.06 st, >1 st 70 %, >3 st 43 %
+         lock 6.0 st    +0.44 (77 %, peor +0.15) | desvío 2.98 / 7.26 st, >1 st 71 %, >3 st 45 %
+         lock 3.0 st    +0.33 (71 %, peor +0.12) | desvío 2.31 / 3.63 st, >1 st 73 %, >3 st 38 %
+         lock 1.0 st    +0.10 (55 %, peor -0.11) | desvío 0.82 / 1.06 st, >1 st 79 %, >3 st  0 %
+         lock 0.5 st    +0.00 (49 %, peor -0.42) | desvío 0.41 / 0.51 st, >1 st  0 %, >3 st  0 %
+       bajo eléctrico 120 + kick deep
+         sin nada +0.04 (53 %) | Adaptive +0.05 (52 %) | máximo giro fijo 0.22 (64 %)
+         lock sin límite +0.37 (73 %, peor -0.01) | desvío 3.06 / 18.42 st, >1 st 24 %, >3 st 22 %
+         lock 6.0 st    +0.12 (57 %, peor -0.28) | desvío 1.82 / 9.26 st, >1 st 24 %, >3 st 23 %
+         lock 3.0 st    +0.06 (53 %, peor -0.30) | desvío 0.80 / 3.63 st, >1 st 24 %, >3 st 13 %
+         lock 1.0 st    +0.08 (55 %, peor -0.35) | desvío 0.25 / 1.06 st, >1 st 24 %, >3 st  0 %
+         lock 0.5 st    +0.06 (54 %, peor -0.21) | desvío 0.13 / 0.51 st, >1 st  0 %, >3 st  0 %
+       synth bass 120 + kick gaze
+         sin nada +0.06 (55 %) | Adaptive +0.18 (61 %) | máximo giro fijo 0.36 (72 %)
+         lock sin límite +0.42 (75 %, peor -0.02) | desvío 3.17 / 17.79 st, >1 st 23 %, >3 st 19 %
+         lock 6.0 st    +0.18 (62 %, peor +0.00) | desvío 1.75 / 9.26 st, >1 st 23 %, >3 st 21 %
+         lock 3.0 st    +0.13 (58 %, peor -0.17) | desvío 0.79 / 3.63 st, >1 st 24 %, >3 st 14 %
+         lock 1.0 st    -0.01 (49 %, peor -0.29) | desvío 0.25 / 1.06 st, >1 st 24 %, >3 st  0 %
+         lock 0.5 st    -0.01 (49 %, peor -0.30) | desvío 0.12 / 0.51 st, >1 st  0 %, >3 st  0 %
+       bajo house 128 + kick suelto
+         sin nada +0.04 (52 %) | Adaptive +0.10 (54 %) | máximo giro fijo 0.34 (71 %)
+         lock sin límite +0.45 (78 %, peor -0.02) | desvío 5.17 / 25.69 st, >1 st 36 %, >3 st 30 %
+         lock 6.0 st    +0.29 (68 %, peor -0.35) | desvío 2.54 / 9.26 st, >1 st 37 %, >3 st 33 %
+         lock 3.0 st    +0.11 (56 %, peor -0.43) | desvío 1.22 / 3.63 st, >1 st 38 %, >3 st 17 %
+         lock 1.0 st    -0.02 (50 %, peor -0.52) | desvío 0.40 / 1.06 st, >1 st 38 %, >3 st  0 %
+         lock 0.5 st    +0.00 (50 %, peor -0.58) | desvío 0.20 / 0.51 st, >1 st  0 %, >3 st  0 %
+       808 105 + kick suelto
+         sin nada -0.11 (44 %) | Adaptive +0.07 (55 %) | máximo giro fijo 0.42 (75 %)
+         lock sin límite +0.50 (83 %, peor +0.26) | desvío 2.22 / 9.99 st, >1 st 33 %, >3 st 27 %
+         lock 6.0 st    +0.44 (79 %, peor -0.02) | desvío 2.10 / 9.26 st, >1 st 33 %, >3 st 28 %
+         lock 3.0 st    +0.28 (69 %, peor -0.09) | desvío 1.12 / 3.63 st, >1 st 34 %, >3 st 21 %
+         lock 1.0 st    +0.14 (60 %, peor -0.43) | desvío 0.36 / 1.06 st, >1 st 35 %, >3 st  0 %
+         lock 0.5 st    +0.04 (50 %, peor -0.30) | desvío 0.18 / 0.51 st, >1 st  0 %, >3 st  0 %
+       synth bass 125 + kick suelto
+         sin nada +0.01 (51 %) | Adaptive +0.06 (53 %) | máximo giro fijo 0.24 (65 %)
+         lock sin límite +0.49 (82 %, peor +0.01) | desvío 4.14 / 15.17 st, >1 st 54 %, >3 st 41 %
+         lock 6.0 st    +0.31 (71 %, peor -0.00) | desvío 3.31 / 9.26 st, >1 st 56 %, >3 st 49 %
+         lock 3.0 st    +0.19 (60 %, peor -0.08) | desvío 1.87 / 3.63 st, >1 st 58 %, >3 st 26 %
+         lock 1.0 st    +0.06 (53 %, peor -0.21) | desvío 0.61 / 1.06 st, >1 st 59 %, >3 st  0 %
+         lock 0.5 st    -0.01 (50 %, peor -0.33) | desvío 0.30 / 0.51 st, >1 st  0 %, >3 st  0 %

@@ -169,6 +169,7 @@ private:
         mbOn, mbLow, mbHigh, mbSlope, mbSolo,
         duckTarget, mix, outGain, monoOn, monoHz, monoSlope, width,
         ceilMode, ceilLevel, ceilSoft, ceilLook, ceilRelease, ceilOversample,
+        adaptLock,
         numExtra
     };
     std::array<std::atomic<float>*, numExtra> extra {};

@@ -487,12 +487,18 @@ void ApeScapeEditor::buildInteractionPanel()
 
     groups[adaptiveGroup].push_back (&knob (R (x, y + 36, 76, 96), "adapt_look", "Anticip.", "Cuánto mira Adaptive hacia delante en cada golpe, de 20 a 200 ms: es su latencia (el DAW la compensa). Más anticipación "
                                                                                              "ve más del golpe y acierta mejor cuando la nota del bajo no es la del kick; con 100 ms va bien.", colour));
-    auto& adaptiveText = put<juce::Label> (R (x + 82, y + 38, w - 82, 96));
+    auto& lockButton = put<ParamButton> (R (x + 82, y + 36, w - 82, 26), proc.parameters, "adapt_lock", "Phase lock",
+                                         u8 ("Mientras suena el kick, el subgrave del bajo (por debajo de 100 Hz) sigue la fase del kick: quedan en fase todo "
+                                             "el golpe aunque las notas sean distintas. El precio: durante el golpe ese subgrave suena a la nota del kick "
+                                             "(de media 2-4 semitonos de diferencia). Con él puesto Adaptive mira al menos 80 ms por delante."), colour);
+    lockButton.setComponentID ("adapt_lock");
+    groups[adaptiveGroup].push_back (&lockButton);
+    auto& adaptiveText = put<juce::Label> (R (x + 82, y + 66, w - 82, 70));
     adaptiveText.setFont (Theme::font (11.5f));
     adaptiveText.setColour (juce::Label::textColourId, Theme::dim);
     adaptiveText.setJustificationType (juce::Justification::topLeft);
-    adaptiveText.setText (u8 ("En cada golpe mira por adelantado kick y bajo y gira la fase del bajo para que sumen: sigue cada nota. "
-                              "Con Aprender sabe además cómo sigue cada golpe del bucle. Necesita el kick en el sidechain."),
+    adaptiveText.setText (u8 ("Gira la fase del bajo en cada golpe para que sume con el kick. Phase lock: además, el subgrave sigue al kick "
+                              "(en fase todo el golpe, cambiando su tono). Necesita el kick en el sidechain."),
                           juce::dontSendNotification);
     groups[adaptiveGroup].push_back (&adaptiveText);
 

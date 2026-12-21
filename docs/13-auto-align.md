@@ -287,7 +287,98 @@ suena no se midió dentro de Ableton (no hay forma de grabar la salida desde aqu
 - Necesita el transporte en marcha y sin saltos al grabar; con otro tempo u otra anticipación pide volver a aprender.
 - La calidad (coherencia) está medida en el banco de pruebas; en Ableton se comprobó que graba, reconoce y aplica, no la medida.
 
-## 7. Límites conocidos
+## 7. Phase lock (2026-12-21): prototipo y versión en el plugin
+
+**Por qué.** Con notas distintas en kick y bajo, su diferencia de fase gira sin parar (41 Hz contra 50 Hz: 9 vueltas por
+segundo). Ningún giro constante por golpe pasa de 0,36-0,42 de media (la columna «máximo»); Adaptive y Aprender ya están
+cerca de eso. Que el giro siga a esa diferencia es lo mismo que cambiar la frecuencia del bajo: estar en fase de verdad
+exige que, mientras suena el kick, el subgrave del bajo suene a la frecuencia del kick.
+
+**Qué hace.** Solo en `tests/AlignTests.cpp` (`ApeAlignTests.exe fase`):
+- separa el subgrave del bajo (< 100 Hz) del resto;
+- desde 20 ms antes del golpe gira el subgrave hasta la fase de arranque (como Adaptive);
+- mientras el kick (en graves) no baje del 10 % de su pico, sigue su fase (en 1 ms);
+- al acabar se queda con el giro que tenga, de modo que entre golpes no hay desvío de tono.
+
+Se probaron tres maneras de leer la fase:
+
+| Lectura de la fase | Cómo |
+|---|---|
+| Ideal | FFT del archivo entero |
+| Con 25 ms de anticipación | Filtros simétricos de ±25 ms. Implementable: Adaptive ya añade 100 ms de latencia |
+| Sin anticipación | La red de fase del plugin y filtros causales |
+
+**Fase en graves** (250 ms tras cada golpe, +1 en fase) y **desvío de tono del subgrave** (medio / percentil 95, ponderado
+por lo que suena). Datos completos en `research/measurements/phase_lock_prototipo.txt`.
+
+| Caso | Adaptive | Máximo giro fijo | Lock con 25 ms | Desvío (25 ms) | Lock ideal | Lock sin anticipación |
+|---|---|---|---|---|---|---|
+| Misma nota (55 Hz) | +0,42 | 0,42 | **+0,93** (98 %) | 1,7 / 3,0 st | +0,96 | +0,69 |
+| Melodía 55-41-49-65, ataque | +0,29 | 0,38 | **+0,95** (99 %) | 2,6 / 6,7 st | +0,97 | +0,71 |
+| Melodía, oscilador libre | +0,32 | 0,38 | **+0,94** (98 %) | 2,7 / 7,0 st | +0,94 | +0,51 |
+| Melodía a corcheas | +0,20 | 0,36 | **+0,93** (99 %) | 2,7 / 6,2 st | +0,94 | +0,56 |
+| Real: bajo eléctrico 120 | +0,05 | 0,22 | +0,09 (55 %) | 0,8 / 4,8 st | +0,66 | +0,37 |
+| Real: synth bass 120 | +0,18 | 0,36 | **+0,59** (84 %) | 3,0 / 9,6 st | +0,67 | +0,42 |
+| Real: bajo house 128 | +0,10 | 0,34 | **+0,87** (97 %) | 2,8 / 12,7 st | +0,88 | +0,45 |
+| Real: 808 105 | +0,07 | 0,42 | **+0,89** (96 %) | 2,1 / 9,5 st | +0,94 | +0,50 |
+| Real: synth bass 125 | +0,06 | 0,24 | **+0,80** (92 %) | 3,6 / 14,8 st | +0,87 | +0,49 |
+
+**Lo que se ve.**
+- Con 25 ms de anticipación queda casi como el ideal: el kick y el bajo quedan en fase de verdad el 92-99 % del tiempo.
+- El precio es el tono. Mientras suena el kick, el subgrave toca la nota del kick (de media 2-4 semitonos de diferencia). En
+  el ataque, cuando el kick aún barre hacia arriba, llega a 6-15 semitonos. Es inevitable: es lo que significa «en fase».
+- Limitar el desvío (1-6 semitonos) rompe el enganche: la fase se escapa y queda peor que Adaptive. No es un control de
+  cantidad útil; habría que limitar cuándo engancha (por ejemplo, solo cuando el kick ya está cerca de la nota), no cuánto.
+- Enganchar solo la parte fuerte del kick (hasta el 30 % del pico) baja el desvío a ~1,2 semitonos de media en las melodías
+  sintéticas y mantiene +0,90, pero en material real a veces engancha muy poco.
+- Sin anticipación (red de fase y filtros causales) la fase del kick se lee mal mientras barre: se queda en +0,5-0,7.
+- Bajo eléctrico 120: con 25 ms no mejora (+0,09) aunque el ideal llega a +0,66. No está explicado: probablemente la forma
+  de los golpes de ese loop de kick o la resolución de los filtros de ±25 ms en sus graves.
+
+**En el plugin** (`src/dsp/adaptive/PhaseLock.h`, interruptor `adapt_lock` dentro de Adaptive, apagado de inicio).
+
+Cómo funciona:
+- Kick y bajo se diezman a ~3 kHz con un FIR de fase lineal.
+- De ahí salen sus analíticas con FIR simétricos de ±25 ms (kick: 20-160 Hz; bajo: 20-100 Hz). El bajo que se analiza es la
+  rama I de la red de fase, que es lo que suena.
+- Las analíticas se interpolan de vuelta y llegan con ~27 ms de retraso, que salen de la latencia de Adaptive.
+- Con Phase lock encendido, Adaptive mira al menos 80 ms por delante: análisis, más 23 ms de preparación del golpe, más hasta
+  20 ms de Delay.
+- La salida es lo que deja Adaptive más Re{S·(e^(iθ_lock) − e^(iθ_Adaptive))}, con S el subgrave analítico de fase cero. Así
+  el resto del bajo es exactamente lo que queda.
+
+**Primer intento, descartado.** Separar el subgrave con un paso bajo causal dejaba en el «resto» buena parte de la
+fundamental (por el giro de fase del filtro), sin enganchar. Daba 0,70-0,73, igual que el prototipo sin anticipación.
+
+**Medidas con el plugin real** (`ApeAlignTests.exe fase`; `research/measurements/phase_lock_plugin.txt`). El desvío de tono se
+mide contra la salida de Adaptive, que pasa por la misma red; así se ve solo lo que añade Phase lock.
+
+| Caso | Adaptive | Adaptive + Phase lock | Desvío que añade (medio / p95) |
+|---|---|---|---|
+| Misma nota (55 Hz) | +0,42 | **+0,94** (97 %) | 2,3 / 6,7 st |
+| Melodía 55-41-49-65, ataque | +0,29 | **+0,95** (98 %) | 3,0 / 7,4 st |
+| Melodía, oscilador libre | +0,32 | **+0,90** (97 %) | 2,9 / 7,0 st |
+| Melodía a corcheas | +0,20 | **+0,89** (97 %) | 3,3 / 7,2 st |
+| Real: bajo eléctrico 120 | +0,05 | **+0,48** (78 %) | 2,9 / 9,8 st |
+| Real: synth bass 120 | +0,18 | **+0,54** (80 %) | 3,8 / 12,4 st |
+| Real: bajo house 128 | +0,10 | **+0,87** (97 %) | 3,1 / 10,4 st |
+| Real: 808 105 | +0,07 | **+0,88** (96 %) | 2,2 / 9,4 st |
+| Real: synth bass 125 | +0,06 | **+0,81** (92 %) | 4,5 / 14,1 st |
+
+Otras comprobaciones, todas correctas:
+- Apagado suena bit a bit igual que Adaptive.
+- Con Ø y con 4 ms de Delay: 0,95.
+- A 44,1 y 96 kHz: 0,95.
+- Con Anticipación 30 ms sube la latencia a 80 ms y sigue en 0,95.
+- CPU: 1,54 % frente a 1,45 % de Adaptive solo (`ApeBench`).
+
+**Es un interruptor, no una cantidad.** Con una cantidad del 50 % (seguir la mitad de la diferencia de frecuencia) la fase se
+escapa igual y quedaba peor que Adaptive (hasta −0,75). Lo útil sería limitar *cuándo* engancha, no *cuánto*.
+
+**Para escuchar.** Con `APE_WAV_DIR=<carpeta>` escribe, por cada caso, kick+bajo y bajo solo, con Adaptive y con Phase lock
+(salida del plugin). Esta medida no dice si el desvío de tono se oye o queda tapado por el kick y el ducking: hay que escucharlo.
+
+## 8. Límites conocidos
 - Probado en Ableton Live 12 (Windows) con un solo dispositivo de audio y búfer grande; no en otros DAW ni en macOS.
 - Kick y bajo distintos: el criterio es la suma en graves mientras suena el kick; cada milisegundo de retardo cuesta 0,01. Es una
   decisión de diseño (preferir no mover el bajo en el tiempo), no una medida.

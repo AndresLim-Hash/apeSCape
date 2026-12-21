@@ -1,0 +1,53 @@
+       Phase lock (anticipaciÃ³n 25 ms): subgrave < 100 Hz, sigue en 1.0 ms, golpe hasta 10 % del pico. Fase +1 = en fase; % del tiempo en fase;
+       desvío de tono del subgrave ponderado por lo que suena: medio / percentil 95 / % del tiempo con más de 1 y de 3 semitonos
+       misma nota (55 Hz), ataque
+         sin nada -0.21 (36 %) | Adaptive +0.42 (77 %) | máximo giro fijo 0.42 (75 %)
+         plugin: Adaptive + Phase lock +0.94 (97 %, peor +0.94) | desvío de tono que añade: 2.32 / 6.68 st (>1 st 67 %, >3 st 28 %) | latencia 4800 -> 4800 muestras | apagado = Adaptive: diferencia 0
+       melodía 55-41-49-65, ataque
+         sin nada -0.23 (38 %) | Adaptive +0.29 (67 %) | máximo giro fijo 0.38 (74 %)
+         plugin: Adaptive + Phase lock +0.95 (98 %, peor +0.88) | desvío de tono que añade: 3.02 / 7.36 st (>1 st 71 %, >3 st 39 %) | latencia 4800 -> 4800 muestras | apagado = Adaptive: diferencia 0
+       melodía, oscilador libre
+         sin nada +0.07 (56 %) | Adaptive +0.32 (69 %) | máximo giro fijo 0.38 (74 %)
+         plugin: Adaptive + Phase lock +0.90 (97 %, peor +0.86) | desvío de tono que añade: 2.88 / 6.98 st (>1 st 65 %, >3 st 36 %) | latencia 4800 -> 4800 muestras | apagado = Adaptive: diferencia 0
+       melodía a corcheas
+         sin nada -0.08 (44 %) | Adaptive +0.20 (60 %) | máximo giro fijo 0.36 (69 %)
+         plugin: Adaptive + Phase lock +0.89 (97 %, peor +0.85) | desvío de tono que añade: 3.30 / 7.16 st (>1 st 79 %, >3 st 48 %) | latencia 4800 -> 4800 muestras | apagado = Adaptive: diferencia 0
+       bajo eléctrico 120 + kick deep
+         sin nada +0.04 (53 %) | Adaptive +0.05 (52 %) | máximo giro fijo 0.22 (64 %)
+         plugin: Adaptive + Phase lock +0.48 (78 %, peor +0.06) | desvío de tono que añade: 2.92 / 9.77 st (>1 st 46 %, >3 st 25 %) | latencia 4800 -> 4800 muestras | apagado = Adaptive: diferencia 0
+       synth bass 120 + kick gaze
+         sin nada +0.06 (55 %) | Adaptive +0.18 (61 %) | máximo giro fijo 0.36 (72 %)
+         plugin: Adaptive + Phase lock +0.54 (80 %, peor +0.14) | desvío de tono que añade: 3.80 / 12.44 st (>1 st 48 %, >3 st 30 %) | latencia 4800 -> 4800 muestras | apagado = Adaptive: diferencia 0
+       bajo house 128 + kick suelto
+         sin nada +0.04 (52 %) | Adaptive +0.10 (54 %) | máximo giro fijo 0.34 (71 %)
+         plugin: Adaptive + Phase lock +0.87 (97 %, peor +0.56) | desvío de tono que añade: 3.14 / 10.38 st (>1 st 58 %, >3 st 35 %) | latencia 4800 -> 4800 muestras | apagado = Adaptive: diferencia 0
+       808 105 + kick suelto
+         sin nada -0.11 (44 %) | Adaptive +0.07 (55 %) | máximo giro fijo 0.42 (75 %)
+         plugin: Adaptive + Phase lock +0.88 (96 %, peor +0.33) | desvío de tono que añade: 2.21 / 9.40 st (>1 st 38 %, >3 st 24 %) | latencia 4800 -> 4800 muestras | apagado = Adaptive: diferencia 0
+       synth bass 125 + kick suelto
+         sin nada +0.01 (51 %) | Adaptive +0.06 (53 %) | máximo giro fijo 0.24 (65 %)
+         plugin: Adaptive + Phase lock +0.81 (92 %, peor -0.00) | desvío de tono que añade: 4.45 / 14.08 st (>1 st 70 %, >3 st 39 %) | latencia 4800 -> 4800 muestras | apagado = Adaptive: diferencia 0
+[PASS] Phase lock, misma nota (55 Hz), ataque: kick y bajo en fase casi todo el golpe (> 0,85)  Adaptive 0.42 → con Phase lock 0.94 (peor golpe 0.41 → 0.94)
+[PASS] Phase lock apagado, misma nota (55 Hz), ataque: suena exactamente igual que Adaptive  0
+[PASS] Phase lock, melodía 55-41-49-65, ataque: kick y bajo en fase casi todo el golpe (> 0,85)  Adaptive 0.29 → con Phase lock 0.95 (peor golpe -0.08 → 0.88)
+[PASS] Phase lock apagado, melodía 55-41-49-65, ataque: suena exactamente igual que Adaptive  0
+[PASS] Phase lock, melodía, oscilador libre: kick y bajo en fase casi todo el golpe (> 0,85)  Adaptive 0.32 → con Phase lock 0.90 (peor golpe -0.08 → 0.86)
+[PASS] Phase lock apagado, melodía, oscilador libre: suena exactamente igual que Adaptive  0
+[PASS] Phase lock, melodía a corcheas: kick y bajo en fase casi todo el golpe (> 0,85)  Adaptive 0.20 → con Phase lock 0.89 (peor golpe -0.07 → 0.85)
+[PASS] Phase lock apagado, melodía a corcheas: suena exactamente igual que Adaptive  0
+[PASS] Phase lock, bajo eléctrico 120 + kick deep (material real): mucho mejor que Adaptive y ningún golpe peor  Adaptive 0.05 → con Phase lock 0.48 (peor golpe -0.32 → 0.06)
+[PASS] Phase lock apagado, bajo eléctrico 120 + kick deep: suena exactamente igual que Adaptive  0
+[PASS] Phase lock, synth bass 120 + kick gaze (material real): mucho mejor que Adaptive y ningún golpe peor  Adaptive 0.18 → con Phase lock 0.54 (peor golpe -0.19 → 0.14)
+[PASS] Phase lock apagado, synth bass 120 + kick gaze: suena exactamente igual que Adaptive  0
+[PASS] Phase lock, bajo house 128 + kick suelto (material real): mucho mejor que Adaptive y ningún golpe peor  Adaptive 0.10 → con Phase lock 0.87 (peor golpe -0.31 → 0.56)
+[PASS] Phase lock apagado, bajo house 128 + kick suelto: suena exactamente igual que Adaptive  0
+[PASS] Phase lock, 808 105 + kick suelto (material real): mucho mejor que Adaptive y ningún golpe peor  Adaptive 0.07 → con Phase lock 0.88 (peor golpe -0.70 → 0.33)
+[PASS] Phase lock apagado, 808 105 + kick suelto: suena exactamente igual que Adaptive  0
+[PASS] Phase lock, synth bass 125 + kick suelto (material real): mucho mejor que Adaptive y ningún golpe peor  Adaptive 0.06 → con Phase lock 0.81 (peor golpe -0.25 → -0.00)
+[PASS] Phase lock apagado, synth bass 125 + kick suelto: suena exactamente igual que Adaptive  0
+[PASS] Phase lock con Anticipación 30 ms: sube la latencia a 80 ms y sigue en fase  1440 -> 3840 muestras, fase 0.95
+[PASS] Phase lock con Ø y con 4 ms de Delay: sigue en fase  con Ø 0.95, con Delay 0.95
+[PASS] Phase lock a 44100 Hz, melodía: en fase  0.29 → 0.95
+[PASS] Phase lock a 96000 Hz, melodía: en fase  0.29 → 0.95
+
+TODO CORRECTO (0 fallos)

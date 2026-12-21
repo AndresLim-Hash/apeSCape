@@ -372,6 +372,11 @@ std::vector<Guide::Step> ApeScapeEditor::sectionSteps (int section)
                 add ({ "Adaptive", u8 ("Corrige la fase golpe a golpe: mira cada golpe por adelantado y gira la fase del bajo para que sume con el kick, nota "
                                        "a nota (Auto pone un ajuste fijo). Si la nota del bajo no es la del kick, solo puede alinearlos donde más "
                                        "coinciden. Anticipación (20 a 200 ms) es su latencia; con 100 ms va bien."), ids ({ "adapt_look" }) });
+                add ({ "Phase lock", u8 ("Con notas distintas, ningún giro fijo deja kick y bajo en fase todo el golpe. Con Phase lock, mientras suena "
+                                         "el kick, el subgrave del bajo (por debajo de 100 Hz) sigue su fase: quedan en fase de verdad. El precio es el tono: "
+                                         "durante el golpe ese subgrave suena a la nota del kick, y al acabar vuelve a la suya. Es un interruptor: a medias "
+                                         "no mantiene la fase. Necesita 80 ms de anticipación (la sube si hace falta)."), ids ({ "adapt_lock" }), {},
+                       u8 ("Escúchalo con el bajo solo: si el cambio de tono molesta, apágalo o deja que el ducking lo tape.") });
                 add ({ "Aprender", u8 ("Con el proyecto sonando, graba 4 u 8 compases y calcula para cada golpe el giro que mejor suma kick y bajo en todo "
                                        "el golpe, no solo en la anticipación. Después, en cada golpe que reconoce (misma posición y misma nota) usa lo "
                                        "aprendido; en los demás decide Adaptive como siempre. Se guarda con el proyecto. Rinde con bajos que suenan igual "

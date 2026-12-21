@@ -146,6 +146,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout ApeScapeProcessor::createLay
     layout.add (floatParam ("ceil_look", text ("Ceiling Anticipación del limitador"), Range (0.0f, 5.0f, 0.01f), 3.0f, "ms"));
     layout.add (floatParam ("ceil_release", text ("Ceiling Recuperación del limitador"), skewed (10.0f, 500.0f, 80.0f), 80.0f, "ms"));
     layout.add (std::make_unique<Bool> (id ("ceil_os"), "Ceiling Sobremuestreo x4 (clips)", false));
+    // Añadido después (2026-12-21): al final, para no mover el orden de los que ya había.
+    layout.add (std::make_unique<Bool> (id ("adapt_lock"), "Adaptive Phase lock", false));
     return layout;
 }
 
@@ -187,7 +189,8 @@ ApeScapeProcessor::ApeScapeProcessor()
         "ring_type", "ring_amount", "ring_smooth", "ring_sens",
         "mb_on", "mb_low", "mb_high", "mb_slope", "mb_solo",
         "duck_target", "mix", "out_gain", "mono_on", "mono_hz", "mono_slope", "width",
-        "ceil_mode", "ceil_level", "ceil_soft", "ceil_look", "ceil_release", "ceil_os"
+        "ceil_mode", "ceil_level", "ceil_soft", "ceil_look", "ceil_release", "ceil_os",
+        "adapt_lock"
     };
     for (int i = 0; i < numExtra; ++i)
         extra[(size_t) i] = raw (extraIds[i]);
@@ -674,6 +677,7 @@ ape::EngineParams ApeScapeProcessor::readParams() const noexcept
     params.invert = get (extra[alignInvert]) > 0.5f;
     params.interaction = (ape::Interaction) (int) get (extra[interaction]);
     params.adaptiveLookaheadMs = get (extra[adaptLook]);
+    params.phaseLock = get (extra[adaptLock]) > 0.5f;
     params.spectra.amount = get (extra[specAmount]) * 0.01f;
     params.spectra.maxCutDb = get (extra[specMaxCut]);
     params.spectra.releaseMs = get (extra[specRelease]);
