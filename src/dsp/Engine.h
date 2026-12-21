@@ -154,6 +154,7 @@ public:
         recentPeak = 0.0f;
         peakDecay = (float) std::exp (-1.0 / (4.0 * sampleRate));
         fastSlew = (float) (1.0 / (0.002 * sampleRate));
+        lockSlew = (float) (1.0 / (0.030 * sampleRate));
         angleStep = (float) (pi / (0.010 * sampleRate));
         currentAngle = 0.0f;
         rotationMix = 0.0f;
@@ -375,13 +376,23 @@ public:
                     if (lockWanted && lockMix <= 0.0f)
                         phaseLock.setAngle (currentAngle);      // entra desde el giro de Adaptive, sin salto
                     lockAngle = phaseLock.step (totalDelay, (int) std::lround (alignSamples), sign);
-                    lockMix = std::clamp (lockMix + (lockWanted ? fastSlew : -fastSlew), 0.0f, 1.0f);
+                    // Entrar y salir en 30 ms: apagarlo en mitad de un golpe con 2 ms daba un clic (medido en Ableton).
+                    lockMix = std::clamp (lockMix + (lockWanted ? lockSlew : -lockSlew), 0.0f, 1.0f);
                 }
                 // El giro se desliza por el camino más corto, como mucho media vuelta en 10 ms: el bajo no pierde volumen a mitad
                 // de camino (interpolar seno y coseno por separado lo vaciaba al girar 180°).
                 currentAngle += std::clamp ((float) std::remainder (angle - currentAngle, 2.0 * pi), -angleStep, angleStep);
                 cosAngle = std::cos (currentAngle);
                 sinAngle = std::sin (currentAngle);
+                if (adaptiveOn && lockMix > 0.0f)
+                {
+                    // El ángulo del enganche se acerca al de Adaptive girando (camino corto, curva suave), no mezclando dos
+                    // salidas: mezclar dos giros opuestos vaciaría el bajo a mitad de camino.
+                    const double w = (double) lockMix * lockMix * (3.0 - 2.0 * lockMix);
+                    const double heard = currentAngle + w * std::remainder (lockAngle - currentAngle, 2.0 * pi);
+                    lockCos = std::cos (heard);
+                    lockSin = std::sin (heard);
+                }
             }
             polarity += std::clamp (polarityTarget - polarity, -fastSlew, fastSlew);
 
@@ -407,8 +418,8 @@ public:
                         // El subgrave gira con el ángulo del enganche en vez del de Adaptive: Re{S (e^(i lock) - e^(i Adaptive))}.
                         const auto sub = phaseLock.sub (c, totalDelay);
                         const double re = sub.real(), im = sub.imag();
-                        const double change = re * (std::cos (lockAngle) - cosAngle) - im * (std::sin (lockAngle) - sinAngle);
-                        y += rotationMix * lockMix * (float) change;
+                        const double change = re * (lockCos - cosAngle) - im * (lockSin - sinAngle);
+                        y += rotationMix * (float) change;
                     }
                     // Con Adaptive el bajo procesado pasa siempre por la red de fase: la parte original de la Mezcla también, sin
                     // girar, para que las dos sumen sin filtro de peine.
@@ -557,14 +568,14 @@ private:
     std::array<GlidingDelay, maxChannels> alignDelay, analysisDelay;     // analysisDelay: I y Q del bajo para Adaptive
     PhaseLock phaseLock;
     float lockMix = 0.0f;
-    double lockAngle = 0.0;
+    double lockAngle = 0.0, lockCos = 1.0, lockSin = 0.0;
     LearnedMailbox learnedMailbox;
     std::array<ThreeBandSplitter, maxChannels> splitter;
 
     std::array<PendingTrigger, maxPending> pending;
     int pendingCount = 0;
     float recentPeak = 0.0f, peakDecay = 1.0f;      // el golpe más fuerte reciente, referencia de «fuerte» y «flojo»
-    float fastSlew = 1.0f, angleStep = 1.0f, currentAngle = 0.0f, rotationMix = 0.0f, polarity = 1.0f, cosAngle = 1.0f, sinAngle = 0.0f;
+    float fastSlew = 1.0f, lockSlew = 1.0f, angleStep = 1.0f, currentAngle = 0.0f, rotationMix = 0.0f, polarity = 1.0f, cosAngle = 1.0f, sinAngle = 0.0f;
     std::atomic<float> publishedCorrelation { 0.0f };
 
     // Salida y medidores

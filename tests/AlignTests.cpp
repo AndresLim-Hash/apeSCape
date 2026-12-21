@@ -1174,6 +1174,50 @@ void runPhaseLock()
         check (inverted > 0.85 && delayed > 0.85, juce::String::fromUTF8 ("Phase lock con Ø y con 4 ms de Delay: sigue en fase"),
                juce::String::fromUTF8 ("con Ø ") + juce::String (inverted, 2) + ", con Delay " + juce::String (delayed, 2));
     }
+    // Encender y apagar el botón mientras suena, también en mitad de un golpe (en Ableton, apagarlo así daba un clic): la energía
+    // por encima de 1 kHz alrededor de cada cambio no puede pasar de la de los dos estados estables en ese mismo instante.
+    {
+        const auto& m = cases[1];
+        int latency = 0;
+        const auto steadyOff = renderPlugin (rate, m.kick, m.bass, adaptiveOn, latency);
+        const auto steadyOn = renderPlugin (rate, m.kick, m.bass, [] (ApeScapeProcessor& p) { setParam (p, "interaction", 1.0f); setParam (p, "adapt_lock", 1.0f); }, latency);
+        struct Switch { double at; bool on; };
+        const std::vector<Switch> switches = { { 3.02, true }, { 4.10, false }, { 5.05, true }, { 6.16, false }, { 7.30, true }, { 8.04, false }, { 9.12, true }, { 10.22, false } };
+        size_t next = 0;
+        const auto toggled = renderPlugin (rate, m.kick, m.bass, adaptiveOn, latency, false, 1.0, [&] (ApeScapeProcessor& p, double t)
+        {
+            while (next < switches.size() && t >= switches[next].at)
+                setParam (p, "adapt_lock", switches[next++].on ? 1.0f : 0.0f);
+        });
+        const auto highEnergy = [&] (const std::vector<float>& x, int centre)
+        {
+            const int half = (int) (0.010 * rate), length = 2 * half;
+            std::vector<double> frame ((size_t) length);
+            for (int i = 0; i < length; ++i)
+                frame[(size_t) i] = x[(size_t) (centre - half + i)] * 0.5 * (1.0 - std::cos (juce::MathConstants<double>::twoPi * i / (length - 1)));
+            // Paso alto de 1 kHz de orden alto con diferencias: tercera diferencia (realza los clics, deja los graves en nada).
+            double e = 0.0;
+            for (int i = 3; i < length; ++i)
+            {
+                const double d = frame[(size_t) i] - 3.0 * frame[(size_t) i - 1] + 3.0 * frame[(size_t) i - 2] - frame[(size_t) i - 3];
+                e += d * d;
+            }
+            return e;
+        };
+        double worst = -100.0, worstAt = 0.0;
+        for (const auto& sw : switches)
+        {
+            const int expected = (int) (sw.at * rate) - latency;
+            for (int c = expected - (int) (0.05 * rate); c < expected + (int) (0.10 * rate); c += (int) (0.002 * rate))
+            {
+                const double reference = std::max ({ highEnergy (steadyOff, c), highEnergy (steadyOn, c), 1e-14 });
+                const double excess = 10.0 * std::log10 ((highEnergy (toggled, c) + 1e-14) / reference);
+                if (excess > worst) { worst = excess; worstAt = (double) c / rate; }
+            }
+        }
+        check (worst < 3.0, juce::String::fromUTF8 ("Phase lock: encenderlo y apagarlo mientras suena (también en mitad de un golpe) no da clics"),
+               juce::String::fromUTF8 ("peor exceso de agudos ") + juce::String (worst, 1) + " dB en " + juce::String (worstAt, 2) + " s");
+    }
     for (const double otherRate : { 44100.0, 96000.0 })
     {
         const auto k2 = testsignals::make ("kick", otherRate, seconds);

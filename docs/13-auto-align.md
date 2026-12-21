@@ -375,6 +375,12 @@ Otras comprobaciones, todas correctas:
 **Es un interruptor, no una cantidad.** Con una cantidad del 50 % (seguir la mitad de la diferencia de frecuencia) la fase se
 escapa igual y quedaba peor que Adaptive (hasta −0,75). Lo útil sería limitar *cuándo* engancha, no *cuánto*.
 
+**Probado en Ableton Live 12** (tiempo real, salida grabada en pistas de audio; `research/measurements/phase_lock_ableton.txt`):
+melodía con ataque 0,29 → 0,95 (98 % del tiempo en fase), lo mismo que en el banco. Apagarlo en mitad de un golpe daba un **clic**
+(+23 dB de agudos en ese instante): el enganche se mezclaba con Adaptive en 2 ms y las dos salidas diferían un 68 % del pico.
+Corregido: al encender o apagar, el ángulo del subgrave **gira** del de Adaptive al del enganche en 30 ms (curva suave, camino corto),
+sin mezclar dos salidas. La prueba `fase` lo conmuta 8 veces, también en mitad de golpes: exceso de agudos +12,1 dB antes, +1,9 dB después.
+
 **Para escuchar.** Con `APE_WAV_DIR=<carpeta>` escribe, por cada caso, kick+bajo y bajo solo, con Adaptive y con Phase lock
 (salida del plugin). Esta medida no dice si el desvío de tono se oye o queda tapado por el kick y el ducking: hay que escucharlo.
 

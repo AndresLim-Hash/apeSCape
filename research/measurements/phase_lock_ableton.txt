@@ -25,3 +25,7 @@ Conclusión: apagar Phase lock en mitad de un golpe produce un clic (lockMix baj
 
 Medidor de fase de apeSCape (Alineación) en la misma sesión: +0.57 tras el pase con Phase lock, +0.04 tras el pase sin él.
 CPU de Ableton durante la grabación: 6 %. Latencia mostrada por el plugin: 100.0 ms.
+
+Corrección (mismo día): encender y apagar giran el ángulo del subgrave del de Adaptive al del enganche en 30 ms (smoothstep, camino
+corto) en vez de mezclar las dos salidas en 2 ms. Prueba `fase`, 8 conmutaciones (4 en mitad de golpes), exceso de agudos frente a
+los dos estados estables: +12,1 dB con el código anterior (falla), +1,9 dB con el nuevo (pasa, límite 3 dB). Fase sin cambios.
