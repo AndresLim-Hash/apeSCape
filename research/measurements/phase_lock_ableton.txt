@@ -45,3 +45,14 @@ Tercera prueba en Ableton (v3): el pase encendido da 0,95 (98 %, peor golpe 0,89
 completar: los clics del ratón automatizado dejaron de llegar a la ventana del plugin (ni a su X ni a Ø) y luego fallaron a ratos
 también en Ableton. Ableton respondía y el plugin seguía pintando los medidores. No se pudo saber si es del plugin o del control
 automático del ratón: queda por comprobar a mano.
+
+Cuarta prueba en Ableton (v3, reintento con el ratón más lento y comprobando cada clic): el botón responde siempre (las 17
+conmutaciones confirmadas en pantalla), así que el bloqueo anterior era del control automático del ratón, no del plugin.
+Fase por segundo: 0,92-0,97 encendido; las conmutaciones se ven en 22-31 s y 42-56 s.
+Clics, medidos contra el mismo punto del patrón de 4 s en los demás periodos de la misma grabación (sin referencias de otras
+sesiones; suelo a 60 dB bajo los ataques). El método se validó con las grabaciones anteriores:
+  v2, 10 conmutaciones:          +46,0 dB en 12,86 s (el clic conocido: salto de 0,171 en una muestra, al nivel de los ataques)
+  v3, siempre encendido:         0,0 dB (control)
+  v3, 17 conmutaciones:          16 limpias (0 dB); 1 con +7,5 dB en 52,79 s (290 ms tras el golpe): agudos a -52,9 dB, 36 dB por
+                                 debajo de los ataques de nota del propio bajo; salto máximo 0,0024 (1 % del pico). Unos 45 dB menos
+                                 que el clic de la v2. No se ha escuchado: no se puede afirmar si se oye bajo el bajo y el kick.
