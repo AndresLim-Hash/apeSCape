@@ -379,7 +379,10 @@ escapa igual y quedaba peor que Adaptive (hasta −0,75). Lo útil sería limita
 melodía con ataque 0,29 → 0,95 (98 % del tiempo en fase), lo mismo que en el banco. Apagarlo en mitad de un golpe daba un **clic**
 (+23 dB de agudos en ese instante): el enganche se mezclaba con Adaptive en 2 ms y las dos salidas diferían un 68 % del pico.
 Corregido: al encender o apagar, el ángulo del subgrave **gira** del de Adaptive al del enganche en 30 ms (curva suave, camino corto),
-sin mezclar dos salidas. La prueba `fase` lo conmuta 8 veces, también en mitad de golpes: exceso de agudos +12,1 dB antes, +1,9 dB después.
+sin mezclar dos salidas. La diferencia de ángulo se sigue **de forma continua** durante el giro: recalcular el camino corto en
+cada muestra (primera versión de la corrección) hacía saltar el subgrave cuando la diferencia pasaba por media vuelta en mitad del giro
+(+47 dB en una de 10 conmutaciones en Ableton). La prueba `fase` conmuta 53 veces cada 173 ms, en todas las posiciones del golpe:
+fundido de 2 ms +15,3 dB y camino corto +46,8 dB (las dos fallan), versión final +1,1 dB.
 
 **Para escuchar.** Con `APE_WAV_DIR=<carpeta>` escribe, por cada caso, kick+bajo y bajo solo, con Adaptive y con Phase lock
 (salida del plugin). Esta medida no dice si el desvío de tono se oye o queda tapado por el kick y el ducking: hay que escucharlo.

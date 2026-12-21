@@ -29,3 +29,19 @@ CPU de Ableton durante la grabación: 6 %. Latencia mostrada por el plugin: 100.
 Corrección (mismo día): encender y apagar giran el ángulo del subgrave del de Adaptive al del enganche en 30 ms (smoothstep, camino
 corto) en vez de mezclar las dos salidas en 2 ms. Prueba `fase`, 8 conmutaciones (4 en mitad de golpes), exceso de agudos frente a
 los dos estados estables: +12,1 dB con el código anterior (falla), +1,9 dB con el nuevo (pasa, límite 3 dB). Fase sin cambios.
+
+Segunda prueba en Ableton (con la corrección de 30 ms), mismo montaje:
+  Encendido 0,95 (98 %), apagado 0,30 (68 %). 10 conmutaciones a mano (cada ~2,5 s): 9 limpias (0 a +1,4 dB de agudos de más),
+  pero 1 apagado en 12,86 s dio +47,7 dB: un salto de 0,17 en una sola muestra. Causa: el fundido recalculaba el camino corto
+  en cada muestra; el ángulo del enganche sigue moviéndose durante el fundido y, al pasar la diferencia por media vuelta, el camino
+  corto cambiaba de sentido y el subgrave saltaba (con un peso de 0,5, una vuelta entera de diferencia = media vuelta oída = inversión).
+Corrección: la diferencia se sigue de forma continua (sin rehacer el camino corto) y solo se reduce a ±media vuelta con el enganche
+entero, donde no cambia lo que suena. Prueba `fase` más dura: 53 conmutaciones cada 173 ms (todas las posiciones del golpe), con
+suelo a 60 dB bajo los ataques de nota:
+  fundido de 2 ms (versión 1):         +15,3 dB  -> falla
+  giro de 30 ms con camino corto (v2): +46,8 dB  -> falla (reproduce lo de Ableton)
+  giro de 30 ms continuo (v3):          +1,1 dB  -> pasa
+Tercera prueba en Ableton (v3): el pase encendido da 0,95 (98 %, peor golpe 0,89), igual que antes. El pase conmutando no se pudo
+completar: los clics del ratón automatizado dejaron de llegar a la ventana del plugin (ni a su X ni a Ø) y luego fallaron a ratos
+también en Ableton. Ableton respondía y el plugin seguía pintando los medidores. No se pudo saber si es del plugin o del control
+automático del ratón: queda por comprobar a mano.

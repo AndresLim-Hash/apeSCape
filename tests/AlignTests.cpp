@@ -1,4 +1,4 @@
-// Pruebas de la detección de fase y de Auto (Alineación) con el plugin real, por el mismo camino que un DAW:
+﻿// Pruebas de la detección de fase y de Auto (Alineación) con el plugin real, por el mismo camino que un DAW:
 // kick por el sidechain, bajo por la entrada principal, se pulsa Auto, corre el audio y el temporizador de la
 // interfaz, y se mide con un cálculo independiente del plugin si la relación entre kick y bajo ha mejorado.
 // Uso: ApeAlignTests.exe [rapido]
@@ -1182,7 +1182,10 @@ void runPhaseLock()
         const auto steadyOff = renderPlugin (rate, m.kick, m.bass, adaptiveOn, latency);
         const auto steadyOn = renderPlugin (rate, m.kick, m.bass, [] (ApeScapeProcessor& p) { setParam (p, "interaction", 1.0f); setParam (p, "adapt_lock", 1.0f); }, latency);
         struct Switch { double at; bool on; };
-        const std::vector<Switch> switches = { { 3.02, true }, { 4.10, false }, { 5.05, true }, { 6.16, false }, { 7.30, true }, { 8.04, false }, { 9.12, true }, { 10.22, false } };
+        // Muchos cambios, cada uno en un punto distinto del golpe (en Ableton, 1 de 10 caía donde el giro pasaba media vuelta).
+        std::vector<Switch> switches;
+        for (double t = 2.5; t < seconds - 0.5; t += 0.173)
+            switches.push_back ({ t, switches.size() % 2 == 0 });
         size_t next = 0;
         const auto toggled = renderPlugin (rate, m.kick, m.bass, adaptiveOn, latency, false, 1.0, [&] (ApeScapeProcessor& p, double t)
         {
@@ -1204,19 +1207,32 @@ void runPhaseLock()
             }
             return e;
         };
+        // Suelo: 60 dB por debajo de los agudos de los propios ataques de nota del bajo. Una subida sobre un silencio casi total
+        // no es un clic (sin suelo, +6 dB sobre -100 dB contaba igual que sobre el ataque); el fundido de 2 ms que daba clic
+        // en Ableton queda 30-45 dB bajo los ataques, así que este suelo lo sigue viendo.
+        double loudest = 0.0;
+        for (int c = (int) (1.0 * rate); c < n - (int) (1.0 * rate); c += (int) (0.002 * rate))
+            loudest = std::max (loudest, highEnergy (steadyOff, c));
+        const double floor = loudest * 1.0e-6;
         double worst = -100.0, worstAt = 0.0;
         for (const auto& sw : switches)
         {
             const int expected = (int) (sw.at * rate) - latency;
-            for (int c = expected - (int) (0.05 * rate); c < expected + (int) (0.10 * rate); c += (int) (0.002 * rate))
+            for (int c = expected - (int) (0.02 * rate); c < expected + (int) (0.06 * rate); c += (int) (0.002 * rate))
             {
-                const double reference = std::max ({ highEnergy (steadyOff, c), highEnergy (steadyOn, c), 1e-14 });
+                const double reference = std::max ({ highEnergy (steadyOff, c), highEnergy (steadyOn, c), floor });
                 const double excess = 10.0 * std::log10 ((highEnergy (toggled, c) + 1e-14) / reference);
                 if (excess > worst) { worst = excess; worstAt = (double) c / rate; }
+                const double rawExcess = 10.0 * std::log10 ((highEnergy (toggled, c) + 1e-20) / std::max ({ highEnergy (steadyOff, c), highEnergy (steadyOn, c), 1e-20 }));
+                if (rawExcess > 6.0 && juce::SystemStats::getEnvironmentVariable ("APE_DEBUG_CLIC", {}).isNotEmpty())
+                    std::printf ("         cambio a %s en %.3f s (%.0f ms tras el golpe): %+.1f dB en %.3f s (sin suelo %+.1f; agudos: real %.1f, apagado %.1f, encendido %.1f dB; suelo %.1f dB)\n",
+                                 sw.on ? "on " : "off", sw.at, 1000.0 * std::fmod (sw.at - latency / rate, 0.5), excess, (double) c / rate, rawExcess,
+                                 10.0 * std::log10 (highEnergy (toggled, c) + 1e-20), 10.0 * std::log10 (highEnergy (steadyOff, c) + 1e-20),
+                                 10.0 * std::log10 (highEnergy (steadyOn, c) + 1e-20), 10.0 * std::log10 (floor + 1e-20));
             }
         }
         check (worst < 3.0, juce::String::fromUTF8 ("Phase lock: encenderlo y apagarlo mientras suena (también en mitad de un golpe) no da clics"),
-               juce::String::fromUTF8 ("peor exceso de agudos ") + juce::String (worst, 1) + " dB en " + juce::String (worstAt, 2) + " s");
+               juce::String (switches.size()) + juce::String::fromUTF8 (" cambios, peor exceso de agudos ") + juce::String (worst, 1) + " dB en " + juce::String (worstAt, 2) + " s");
     }
     for (const double otherRate : { 44100.0, 96000.0 })
     {

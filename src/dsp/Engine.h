@@ -373,8 +373,8 @@ public:
                     // Adaptive, para tener historia cuando se sube la cantidad.
                     phaseLock.push (kick, inPhase, numChannels);
                     const bool lockWanted = params.phaseLock;
-                    if (lockWanted && lockMix <= 0.0f)
-                        phaseLock.setAngle (currentAngle);      // entra desde el giro de Adaptive, sin salto
+                    // El enganche calcula su ángulo siempre (aunque esté apagado): al encenderlo, el subgrave gira hacia él en 30 ms.
+                    // Forzarlo al de Adaptive al encender hacía que el lazo lo devolviera de golpe a la fase del kick a mitad del giro.
                     lockAngle = phaseLock.step (totalDelay, (int) std::lround (alignSamples), sign);
                     // Entrar y salir en 30 ms: apagarlo en mitad de un golpe con 2 ms daba un clic (medido en Ableton).
                     lockMix = std::clamp (lockMix + (lockWanted ? lockSlew : -lockSlew), 0.0f, 1.0f);
@@ -384,12 +384,20 @@ public:
                 currentAngle += std::clamp ((float) std::remainder (angle - currentAngle, 2.0 * pi), -angleStep, angleStep);
                 cosAngle = std::cos (currentAngle);
                 sinAngle = std::sin (currentAngle);
-                if (adaptiveOn && lockMix > 0.0f)
+                if (! adaptiveOn || lockMix <= 0.0f)
+                    lockOffset = 0.0;
+                else
                 {
                     // El ángulo del enganche se acerca al de Adaptive girando (camino corto, curva suave), no mezclando dos
                     // salidas: mezclar dos giros opuestos vaciaría el bajo a mitad de camino.
+                    // La diferencia se sigue sin saltos: recalcular el camino corto en cada muestra la hacía saltar una vuelta
+                    // entera al pasar por media vuelta en mitad del fundido (un clic medido en Ableton). Solo se reduce a ±media
+                    // vuelta con el enganche entero, donde no cambia lo que suena.
+                    lockOffset += std::remainder ((lockAngle - currentAngle) - lockOffset, 2.0 * pi);
+                    if (lockMix >= 1.0f)
+                        lockOffset = std::remainder (lockOffset, 2.0 * pi);
                     const double w = (double) lockMix * lockMix * (3.0 - 2.0 * lockMix);
-                    const double heard = currentAngle + w * std::remainder (lockAngle - currentAngle, 2.0 * pi);
+                    const double heard = currentAngle + w * lockOffset;
                     lockCos = std::cos (heard);
                     lockSin = std::sin (heard);
                 }
@@ -568,7 +576,7 @@ private:
     std::array<GlidingDelay, maxChannels> alignDelay, analysisDelay;     // analysisDelay: I y Q del bajo para Adaptive
     PhaseLock phaseLock;
     float lockMix = 0.0f;
-    double lockAngle = 0.0, lockCos = 1.0, lockSin = 0.0;
+    double lockAngle = 0.0, lockOffset = 0.0, lockCos = 1.0, lockSin = 0.0;
     LearnedMailbox learnedMailbox;
     std::array<ThreeBandSplitter, maxChannels> splitter;
 
