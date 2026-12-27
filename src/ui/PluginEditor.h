@@ -115,6 +115,7 @@ private:
     juce::TextButton* learnButton = nullptr;
     juce::TextButton* forgetButton = nullptr;
     juce::Label* hintLabel = nullptr;
+    juce::Label* liveLabel = nullptr;
     juce::Label* latencyLabel = nullptr;
     juce::TextButton* abButtons[2] = {};
     juce::TextButton* viewButtons[2] = {};

@@ -27,7 +27,7 @@
 <body>
 
 <h1>ape<span>SC</span>ape</h1>
-<p class="sub">Sidechain multietapa · Blackpanda · Manual de usuario · versión 0.9.0 (beta)</p>
+<p class="sub">Sidechain multietapa · Blackpanda · Manual de usuario · versión 0.10.0 (beta)</p>
 
 <div class="note"><b>Versión beta.</b> El plugin está probado con baterías automáticas, en Reaper y con el validador de
 Steinberg, pero todavía no se ha afinado de oído con material real ni se ha probado en todos los DAW. Las limitaciones
@@ -60,6 +60,7 @@ lo que hace falta para que kick y bajo sumen bien: alineación de fase, correcci
 ducking solo en las frecuencias que ocupa el kick y procesado por bandas.</p>
 <ul>
   <li>Tres formas de disparo: al tempo del proyecto (<b>Sync</b>), por notas (<b>MIDI</b>) o siguiendo el kick real (<b>Audio</b>).</li>
+  <li>En Ableton Live, <b>Kick de Live</b>: sigue tu pista de bombo sin enviarle nada, con el dispositivo MASTER LINK incluido.</li>
   <li>12 formas de fábrica y una personalizada por etapa, editable punto a punto.</li>
   <li><b>True Multiband</b>: graves, medios y agudos con su propia etapa.</li>
   <li><b>Alineación</b> de fase manual o automática, y tres modos de interacción: <b>Adaptive</b>, <b>Spectra</b> y <b>RingMod</b>.</li>
@@ -68,20 +69,21 @@ ducking solo en las frecuencias que ocupa el kick y procesado por bandas.</p>
 </ul>
 
 <h2>2. Instalación</h2>
-<p><b>Windows 10 o posterior, 64 bits.</b> Ejecuta <code>apeSCape-Setup-0.9.0.exe</code> y acepta el permiso de
+<p><b>Windows 10 o posterior, 64 bits.</b> Ejecuta <code>apeSCape-Setup-0.10.0.exe</code> y acepta el permiso de
 administrador. El instalador copia:</p>
 <table>
   <tr><th>Qué</th><th>Dónde</th></tr>
   <tr><td>VST3</td><td><code>C:\Program Files\Common Files\VST3\Blackpanda\apeSCape.vst3</code></td></tr>
   <tr><td>CLAP</td><td><code>C:\Program Files\Common Files\CLAP\Blackpanda\apeSCape.clap</code></td></tr>
   <tr><td>Este manual y el desinstalador</td><td><code>C:\Program Files\Blackpanda\apeSCape</code></td></tr>
+  <tr><td>MASTER LINK, para Ableton Live</td><td>Tu User Library de Live: sale en su navegador</td></tr>
 </table>
 <p>Todos los plugins de Blackpanda se instalan juntos en esa subcarpeta <code>Blackpanda</code>. Si había una copia
 anterior suelta en la raíz de la carpeta de plugins, el instalador la retira.</p>
 <p>Como el instalador no está firmado, Windows puede mostrar el aviso «Windows protegió su PC»: pulsa «Más información»
 y «Ejecutar de todas formas».</p>
 <p>Para desinstalar, usa «Aplicaciones y características» de Windows o ejecuta el instalador con <code>/desinstalar</code>.
-Tus presets (en <code>Documentos\Blackpanda\apeSCape</code>) no se borran.</p>
+Tus presets (en <code>Documentos\Blackpanda\apeSCape</code>) no se borran. MASTER LINK tampoco: lo comparten otros plugins de Blackpanda.</p>
 <p>Después de instalar, vuelve a escanear los plugins en tu DAW. Ableton Live usa el VST3; Reaper, FL Studio y Studio One
 pueden usar el VST3 o el CLAP. <b>En Reaper se recomienda el VST3</b> (ver «Limitaciones conocidas»).</p>
 <p class="small">macOS todavía no está disponible.</p>
@@ -188,7 +190,23 @@ parado sigue corriendo a su aire, para poder ajustar sin reproducir.</p>
   <tr><th>Control</th><th>Qué hace</th></tr>
   <tr><td>Velocity</td><td>Cuánto influye la fuerza de la nota en la profundidad.</td></tr>
   <tr><td>Mantener nota</td><td>Mientras la nota esté pulsada, el ducking se queda en el punto más bajo de la forma.</td></tr>
+  <tr><td>Kick de Live</td><td>Dispara con la pista de bombo de Ableton Live, sin enviar MIDI a apeSCape.</td></tr>
 </table>
+<h3>Kick de Live, con MASTER LINK</h3>
+<p>MASTER LINK es un dispositivo de Max for Live que cuenta a los plugins de Blackpanda lo que hay en tu proyecto. Necesita
+Ableton Live con Max for Live.</p>
+<ol>
+  <li>En el navegador de Live, busca <b>MASTER LINK</b> y ponlo en una pista MIDI. Con uno por proyecto basta.</li>
+  <li>En su apartado <b>BOMBO</b>, elige la pista MIDI del kick o deja Auto.</li>
+  <li>En apeSCape, pon el modo <b>MIDI</b> y enciende <b>Kick de Live</b>. Debajo sale la pista que sigue.</li>
+</ol>
+<img src="../capturas/7_kick_de_live.png" alt="Modo MIDI con Kick de Live encendido">
+<p>Como conoce cada golpe de antemano, el ducking empieza 3 ms antes del kick y <b>no añade latencia</b>. Velocity funciona
+igual que con notas; Mantener nota no se usa.</p>
+<ul>
+  <li>Solo sigue clips MIDI y con la canción sonando. Si tu kick es audio, usa el modo Audio.</li>
+  <li>Si falta MASTER LINK, apeSCape lo avisa y dispara con las notas que reciba.</li>
+</ul>
 <h3>Audio</h3>
 <p>Un detector de transitorios escucha el kick del sidechain y dispara un ciclo en cada golpe. Para llegar a tiempo mira
 el audio con unos milisegundos de adelanto, que se declaran al DAW como latencia.</p>
@@ -370,7 +388,7 @@ no iguala el volumen entre las dos.</p>
 <p>apeSCape declara su latencia al DAW, que la compensa. La cifra actual se ve en la cabecera.</p>
 <table>
   <tr><th>Qué está activo</th><th>Latencia</th></tr>
-  <tr><td>Sync, MIDI, Spectra, RingMod, True Multiband, Mono Maker, alineación</td><td>0</td></tr>
+  <tr><td>Sync, MIDI (también con Kick de Live), Spectra, RingMod, True Multiband, Mono Maker, alineación</td><td>0</td></tr>
   <tr><td>Modo Audio</td><td>La Anticipación del detector: 5 ms de inicio (0 a 8)</td></tr>
   <tr><td>Adaptive</td><td>+ su Anticipación: 100 ms de inicio (20 a 200; con Phase lock, al menos 80)</td></tr>
   <tr><td>Limitador</td><td>+ su Anticipación: 3 ms de inicio (0 a 5)</td></tr>

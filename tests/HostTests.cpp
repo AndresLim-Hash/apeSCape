@@ -657,11 +657,166 @@ void testInstances()
     check (finite && rigs[0]->captured == rigs[15]->captured && rigs[0]->captured != rigs[3]->captured,
            "16 instancias en 16 hilos: cada una con su sonido, y dos iguales dan lo mismo");
 }
+
+// --- 12. Kick de Live: los golpes que cuenta MASTER LINK, simulado con sus mismos mensajes
+struct Osc
+{
+    std::string address, types = ",", data;
+    static void text (std::string& to, const std::string& t) { to += t; to.append (4 - t.size() % 4, '\0'); }
+    void four (juce::uint32 v) { v = juce::ByteOrder::swapIfLittleEndian (v); data.append (reinterpret_cast<const char*> (&v), 4); }
+    explicit Osc (std::string a) : address (std::move (a)) { i (1).i (77); }
+    Osc& i (int v) { types += 'i'; four ((juce::uint32) v); return *this; }
+    Osc& f (float v) { types += 'f'; juce::uint32 u; std::memcpy (&u, &v, 4); four (u); return *this; }
+    Osc& s (const std::string& v) { types += 's'; text (data, v); return *this; }
+    bool send (masterlink::Receiver& r) const { std::string m; text (m, address); text (m, types); m += data; return r.handle (m.data(), m.size()); }
+};
+
+void testLiveKick()
+{
+    using Hits = std::vector<std::pair<double, int>>;
+    using Status = ApeScapeProcessor::LiveKick;
+    constexpr double rate = 48000.0, perBeat = 24000.0;      // a 120 bpm
+    const int lead = (int) std::lround (ape::Engine::leadMs * 0.001 * rate);
+    int revision = 0;
+
+    const auto live = [&] (masterlink::Receiver& r, const Hits& hits, double anchor, double from, double to, const std::string& track)
+    {
+        ++revision;
+        Osc pattern ("/ml/pattern");
+        pattern.i (revision).i (1).i ((int) hits.size()).i (0);
+        for (const auto& [beat, velocity] : hits)
+            pattern.f ((float) beat).i (velocity);
+        return Osc ("/ml/key").i (1).i (0).i (2741).s ("mayor").send (r) && pattern.send (r)
+            && Osc ("/ml/play").i (1).i (revision).f ((float) anchor).f ((float) from).f ((float) to).s (track).send (r);
+    };
+    const auto prepare = [] (Rig& rig, bool useLive)
+    {
+        setParam (rig.p, "trigger_mode", 1.0f);
+        setParam (rig.p, "midi_vel", 100.0f);
+        setParam (rig.p, "midi_live", useLive ? 1.0f : 0.0f);
+    };
+    // La referencia: las mismas notas por MIDI, puestas a mano `lead` muestras antes.
+    const auto byMidi = [&] (const std::vector<std::pair<juce::int64, int>>& notes, double seconds)
+    {
+        Rig rig (rate, 512);
+        prepare (rig, false);
+        while (rig.head.samples < (juce::int64) (seconds * rate))
+        {
+            juce::MidiBuffer midi;
+            for (const auto& [at, velocity] : notes)
+                if (at >= rig.head.samples && at < rig.head.samples + 512)
+                {
+                    midi.addEvent (juce::MidiMessage::noteOn (1, 36, (juce::uint8) velocity), (int) (at - rig.head.samples));
+                    midi.addEvent (juce::MidiMessage::noteOff (1, 36), (int) (at - rig.head.samples));
+                }
+            rig.block (512, &midi);
+        }
+        return rig.captured;
+    };
+    const auto difference = [] (const std::vector<float>& a, const std::vector<float>& b)
+    {
+        double worst = 0.0;
+        for (size_t i = 0; i < std::min (a.size(), b.size()); ++i)
+            worst = std::max (worst, (double) std::abs (a[i] - b[i]));
+        return worst;
+    };
+
+    {
+        Rig rig (rate, 512);
+        check (rig.p.liveKickStatus() == Status::off, "Kick de Live viene apagado");
+        prepare (rig, true);
+        check (rig.p.liveKickStatus() == Status::noDevice, "sin MASTER LINK, lo dice");
+        juce::MidiBuffer note;
+        note.addEvent (juce::MidiMessage::noteOn (1, 36, (juce::uint8) 127), 0);
+        rig.block (512, &note);
+        rig.run (0.5, 512);
+        Rig silent (rate, 512);
+        prepare (silent, true);
+        silent.run (0.5, 512);
+        check (difference (rig.captured, silent.captured) > 0.05, "y mientras tanto dispara con las notas que recibe");
+    }
+
+    // Un clip de 2 pulsos en bucle que empieza en el pulso 1 de la canción, con golpes de distinta fuerza.
+    const Hits hits { { 0.0, 127 }, { 0.75, 60 }, { 1.5, 100 } };
+    std::vector<std::pair<juce::int64, int>> expected;
+    for (int turn = 0; turn < 5; ++turn)
+        for (const auto& [beat, velocity] : hits)
+            expected.push_back ({ (juce::int64) ((1.0 + 2.0 * turn + beat) * perBeat) - lead, velocity });
+    const auto reference = byMidi (expected, 4.0);
+    const auto nothing = byMidi ({}, 4.0);
+    check (difference (reference, nothing) > 0.05, "la referencia por MIDI atenúa");
+    for (int pattern = 0; pattern < 4; ++pattern)
+    {
+        Rig rig (rate, 1024);
+        prepare (rig, true);
+        const bool sent = live (*rig.p.link, hits, 1.0, 0.0, 2.0, "Bombo ñ");
+        std::mt19937 random (11);
+        while (rig.head.samples < (juce::int64) (4.0 * rate))
+        {
+            if (rig.head.samples % 48000 < 1024)
+                Osc ("/ml/key").i (1).i (0).i (2741).s ("mayor").send (*rig.p.link);
+            rig.block (pattern == 0 ? 32 : pattern == 1 ? 512 : pattern == 2 ? 1024 : 1 + (int) (random() % 1000));
+        }
+        const double d = difference (rig.captured, reference);
+        check (sent && d < 0.003, "Kick de Live suena igual que esas notas por MIDI 3 ms antes, bloques " + juce::String (pattern == 0 ? "de 32" : pattern == 1 ? "de 512" : pattern == 2 ? "de 1024" : "al azar"),
+               "diferencia máxima " + db (d));
+        check (rig.p.getLatencySamples() == 0, "y sin latencia");
+        check (rig.p.liveKickStatus() == Status::following && rig.p.liveKickTrack() == juce::String::fromUTF8 ("Bombo ñ"), "y sabe qué pista sigue");
+    }
+
+    // Salto adelante con la canción sonando: suena el golpe de donde cae, y ninguno de los que se saltó.
+    {
+        Rig rig (rate, 512);
+        prepare (rig, true);
+        live (*rig.p.link, { { 0.0, 127 }, { 1.0, 127 }, { 2.0, 127 }, { 8.0, 127 } }, 0.0, 0.0, 0.0, "Bombo");
+        rig.run (0.25, 512);
+        const auto before = rig.head.samples;
+        rig.head.ppqOffset = 7.0;                    // del pulso 0,5 al 7,5
+        rig.run (0.5, 512);
+        const auto expectedAfter = byMidi ({ { 0, 127 }, { (juce::int64) (1.0 * perBeat) - lead, 127 } }, 0.75);
+        juce::ignoreUnused (before);
+        check (difference (rig.captured, expectedAfter) < 0.003, "al saltar en la canción no dispara los golpes que se salta", db (difference (rig.captured, expectedAfter)));
+    }
+
+    // Parado no dispara; pista sin elegir, tampoco, y lo dice.
+    {
+        Rig rig (rate, 512);
+        prepare (rig, true);
+        live (*rig.p.link, hits, 0.0, 0.0, 2.0, "Bombo");
+        rig.head.playing = false;
+        rig.run (1.0, 512);
+        check (difference (rig.captured, nothing) < 1.0e-4, "con la canción parada no dispara");
+        live (*rig.p.link, {}, 0.0, 0.0, 0.0, "");
+        rig.head.playing = true;
+        rig.run (0.5, 512);
+        check (rig.p.liveKickStatus() == Status::noTrack && rig.finite, "sin pista de bombo elegida, lo dice");
+    }
+
+    // El patrón cambia y los bloques son de cualquier tamaño: nunca pide más notas de las que caben ni se sale del bloque.
+    {
+        Rig rig (rate, 4096);
+        prepare (rig, true);
+        Hits dense;
+        for (int i = 0; i < 200; ++i)
+            dense.push_back ({ i * 0.005, 100 });
+        live (*rig.p.link, dense, 0.0, 0.0, 1.0, "Redoble");
+        rig.run (1.0, 4096);
+        rig.head.bpm = 400.0;
+        rig.run (1.0, 4096);
+        check (rig.finite, "un redoble imposible no rompe nada");
+    }
+}
 }
 
-int main()
+int main (int argc, char* argv[])
 {
     juce::ScopedJuceInitialiser_GUI gui;
+    if (argc > 1 && juce::String (argv[1]) == "live")      // solo el kick de Live
+    {
+        testLiveKick();
+        std::printf (failures == 0 ? "\nTODO CORRECTO (0 fallos)\n" : "\nFALLOS: %d\n", failures);
+        return failures == 0 ? 0 : 1;
+    }
 
     testLayouts();
     testRatesAndBlocks();
@@ -674,6 +829,7 @@ int main()
     testEditorWhileProcessing();
     testFactoryPresets();
     testInstances();
+    testLiveKick();
 
     std::printf (failures == 0 ? "\nTODO CORRECTO (0 fallos)\n" : "\nFALLOS: %d\n", failures);
     return failures == 0 ? 0 : 1;
