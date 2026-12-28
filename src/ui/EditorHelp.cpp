@@ -178,7 +178,8 @@ void ApeScapeEditor::startTour (bool automatic)
                         "Editar copia la de fábrica para retocarla punto a punto en el visor."), fixedArea (shapePanel) },
         { "Disparo", u8 ("Qué marca el momento del ducking. Sync: el tempo del DAW. MIDI: las notas que reciba el plugin. "
                          "Audio: los golpes del kick que llegan al sidechain."), fixedArea (triggerPanel), {},
-          u8 ("Sync no necesita nada más. Para Audio, envía el kick a la entrada de sidechain del plugin desde tu DAW.") },
+          u8 ("Sync no necesita nada más. Para Audio, envía el kick a la entrada de sidechain del plugin desde tu DAW. En Ableton Live, "
+              "con MASTER LINK, MIDI puede seguir tu pista de bombo sin conectar nada.") },
         { u8 ("Alineación"), u8 ("Pone el bajo en fase con el kick para que sus graves sumen en lugar de cancelarse: retraso, giro de fase, "
                                  "polaridad y un Auto que lo mide por ti. La luz indica si suman o se cancelan."), fixedArea (alignPanel) },
         { u8 ("Interacción"), u8 ("Tres maneras más de hacer sitio al kick, una a la vez: Adaptive corrige la fase nota a nota, "
@@ -326,6 +327,9 @@ std::vector<Guide::Step> ApeScapeEditor::sectionSteps (int section)
                 add ({ "Mantener nota", u8 ("Encendido, el ducking se queda en su punto más bajo mientras la nota esté pulsada y sigue al soltarla: "
                                             "la duración la decide la nota. Apagado, cada nota dispara la forma entera."), ids ({ "midi_hold" }), {},
                        u8 ("envía al plugin una pista MIDI con las notas del kick (cómo se hace depende del DAW).") });
+                add ({ "Kick de Live", u8 ("En Ableton Live, dispara con la pista MIDI del bombo sin enviarla a ningún sitio. Conoce cada golpe de antemano: "
+                                           "el ducking empieza 3 ms antes, sin latencia."), ids ({ "midi_live", "live-hint" }), {},
+                       u8 ("busca MASTER LINK en el navegador de Live, ponlo en una pista MIDI y elige la pista del bombo en BOMBO. Se instala con apeSCape y necesita Max for Live.") });
             }
             else
             {

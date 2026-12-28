@@ -2,6 +2,7 @@
 #pragma once
 
 #include "../dsp/Engine.h"
+#include "../link/MasterLink.h"
 #include "Presets.h"
 #include "FactoryPresets.h"
 #include "ScopeData.h"
@@ -120,6 +121,12 @@ public:
         ayuda cuenta como ya visto: no es una instancia nueva. */
     std::atomic<bool> tourShown { false };
 
+    /** «Kick de Live»: en modo MIDI, los golpes salen de la pista de bombo que elige MASTER LINK, no de las notas que lleguen. */
+    enum class LiveKick { off, noDevice, noTrack, following };
+    LiveKick liveKickStatus() const;
+    juce::String liveKickTrack() const;
+    std::shared_ptr<masterlink::Receiver> link = masterlink::Receiver::shared();
+
     /** Aviso a la interfaz de que el estado ha cambiado entero (preset, A/B, carga de proyecto). */
     std::function<void()> onStateReplaced;
 
@@ -148,6 +155,7 @@ private:
     std::atomic<float>* mode = nullptr;
     std::atomic<float>* velocityDepth = nullptr;
     std::atomic<float>* midiHold = nullptr;
+    std::atomic<float>* kickLive = nullptr;
     std::atomic<float>* detAlgorithm = nullptr;
     std::atomic<float>* detSource = nullptr;
     std::atomic<float>* detSensitivity = nullptr;
@@ -207,6 +215,10 @@ private:
 
     static constexpr int maxNotesPerBlock = 256;
     std::array<ape::NoteEvent, maxNotesPerBlock> noteEvents;
+    /** Los golpes de Live que caen en este bloque, como notas. Se conocen de antemano: el ducking empieza 3 ms antes de cada uno. */
+    int collectLiveKicks (const ape::TransportInfo&, double loopEnd, int numSamples) noexcept;
+    double kicksScannedTo = 0.0, kicksExpected = 0.0;       // en pulsos de la canción
+    bool kicksRunning = false;
     int reportedLatency = 0;           // la que usa el hilo de audio; al DAW se le declara desde el hilo de mensajes
 
     // Entrada retrasada `reportedLatency` muestras: lo que suena con el bypass del DAW, para que no se mueva en el tiempo.

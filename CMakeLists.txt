@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.22)
 set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "")
 set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "")
 
-project(apeSCape VERSION 0.9.0 LANGUAGES C CXX)
+project(apeSCape VERSION 0.10.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -51,7 +51,7 @@ juce_add_plugin(apeSCape
     AU_MAIN_TYPE kAudioUnitType_MusicEffect
     COPY_PLUGIN_AFTER_BUILD FALSE)
 
-set(APESCAPE_PLUGIN_SOURCES src/plugin/PluginProcessor.cpp src/ui/PluginEditor.cpp src/ui/EditorHelp.cpp)
+set(APESCAPE_PLUGIN_SOURCES src/plugin/PluginProcessor.cpp src/link/MasterLink.cpp src/ui/PluginEditor.cpp src/ui/EditorHelp.cpp)
 target_sources(apeSCape PRIVATE ${APESCAPE_PLUGIN_SOURCES})
 target_compile_options(apeSCape PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
 target_compile_definitions(apeSCape PUBLIC
@@ -75,7 +75,7 @@ target_link_libraries(apeSCape
 juce_add_console_app(ApeUiSnapshot PRODUCT_NAME "ApeUiSnapshot")
 target_sources(ApeUiSnapshot PRIVATE tests/UiSnapshot.cpp ${APESCAPE_PLUGIN_SOURCES})
 target_compile_options(ApeUiSnapshot PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
-target_compile_definitions(ApeUiSnapshot PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1
+target_compile_definitions(ApeUiSnapshot PRIVATE MASTERLINK_FIRST_PORT=47900 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1
     JucePlugin_Name="apeSCape" JucePlugin_VersionString="${PROJECT_VERSION}")
 target_link_libraries(ApeUiSnapshot
     PRIVATE
@@ -90,7 +90,7 @@ target_link_libraries(ApeUiSnapshot
 juce_add_console_app(ApeHostTests PRODUCT_NAME "ApeHostTests")
 target_sources(ApeHostTests PRIVATE tests/HostTests.cpp ${APESCAPE_PLUGIN_SOURCES})
 target_compile_options(ApeHostTests PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
-target_compile_definitions(ApeHostTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1
+target_compile_definitions(ApeHostTests PRIVATE MASTERLINK_FIRST_PORT=47900 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1
     JucePlugin_Name="apeSCape" JucePlugin_VersionString="${PROJECT_VERSION}")
 target_link_libraries(ApeHostTests
     PRIVATE
@@ -105,7 +105,7 @@ target_link_libraries(ApeHostTests
 juce_add_console_app(ApeAlignTests PRODUCT_NAME "ApeAlignTests")
 target_sources(ApeAlignTests PRIVATE tests/AlignTests.cpp ${APESCAPE_PLUGIN_SOURCES})
 target_compile_options(ApeAlignTests PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
-target_compile_definitions(ApeAlignTests PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1
+target_compile_definitions(ApeAlignTests PRIVATE MASTERLINK_FIRST_PORT=47900 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1
     JucePlugin_Name="apeSCape" JucePlugin_VersionString="${PROJECT_VERSION}")
 target_link_libraries(ApeAlignTests
     PRIVATE
@@ -120,7 +120,7 @@ target_link_libraries(ApeAlignTests
 juce_add_console_app(ApeBench PRODUCT_NAME "ApeBench")
 target_sources(ApeBench PRIVATE tests/Bench.cpp ${APESCAPE_PLUGIN_SOURCES})
 target_compile_options(ApeBench PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8>)
-target_compile_definitions(ApeBench PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1 NOMINMAX
+target_compile_definitions(ApeBench PRIVATE MASTERLINK_FIRST_PORT=47900 JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_MODAL_LOOPS_PERMITTED=1 NOMINMAX
     JucePlugin_Name="apeSCape" JucePlugin_VersionString="${PROJECT_VERSION}")
 target_link_libraries(ApeBench
     PRIVATE
@@ -143,11 +143,12 @@ if(WIN32)
     set(APE_PAYLOAD_MODULEINFO "${APE_ARTEFACTS}/VST3/apeSCape.vst3/Contents/Resources/moduleinfo.json")
     set(APE_PAYLOAD_CLAP "${APE_ARTEFACTS}/CLAP/apeSCape.clap")
     set(APE_PAYLOAD_MANUAL "${CMAKE_SOURCE_DIR}/docs/manual/Manual-apeSCape.pdf")
+    set(APE_PAYLOAD_MASTERLINK "${CMAKE_SOURCE_DIR}/tools/installer/master_link")
     configure_file(tools/installer/payload.rc.in "${CMAKE_BINARY_DIR}/installer/payload.rc" @ONLY)
 
     add_executable(ApeInstaller WIN32 tools/installer/Installer.cpp "${CMAKE_BINARY_DIR}/installer/payload.rc")
     set_source_files_properties("${CMAKE_BINARY_DIR}/installer/payload.rc" PROPERTIES
-        OBJECT_DEPENDS "${APE_PAYLOAD_VST3};${APE_PAYLOAD_MODULEINFO};${APE_PAYLOAD_CLAP};${APE_PAYLOAD_MANUAL}")
+        OBJECT_DEPENDS "${APE_PAYLOAD_VST3};${APE_PAYLOAD_MODULEINFO};${APE_PAYLOAD_CLAP};${APE_PAYLOAD_MANUAL};${APE_PAYLOAD_MASTERLINK}/MASTER LINK.amxd;${APE_PAYLOAD_MASTERLINK}/LEEME.txt;${APE_PAYLOAD_MASTERLINK}/fecha.txt")
     target_include_directories(ApeInstaller PRIVATE tools/installer)
     target_compile_definitions(ApeInstaller PRIVATE UNICODE _UNICODE NOMINMAX APE_VERSION_W=L"${PROJECT_VERSION}")
     target_compile_options(ApeInstaller PRIVATE $<$<CXX_COMPILER_ID:MSVC>:/utf-8 /W4>)

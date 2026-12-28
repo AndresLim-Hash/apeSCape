@@ -464,6 +464,16 @@ void ApeScapeEditor::buildTriggerPanel()
     auto& hold = put<ParamButton> (R (x + 92, y + 82, 130, 26), proc.parameters, "midi_hold", "Mantener nota",
                                    u8 ("Mientras la nota esté pulsada, el ducking espera en su punto más bajo y sigue al soltarla. Apagado, cada nota dispara la forma entera."), Theme::good);
     groups[midiTrigger].push_back (&hold);
+    auto& live = put<ParamButton> (R (x + 92, y + 50, 130, 26), proc.parameters, "midi_live", "Kick de Live",
+                                   u8 ("Dispara con la pista de bombo de Ableton Live, sin enviar MIDI ni añadir latencia. Necesita MASTER LINK en una pista MIDI: "
+                                       "se instala con apeSCape, búscalo en el navegador de Live."), Theme::good);
+    groups[midiTrigger].push_back (&live);
+    liveLabel = &put<juce::Label> (R (x, y + 152, w, 72));
+    liveLabel->setComponentID ("live-hint");
+    liveLabel->setFont (Theme::font (12.5f));
+    liveLabel->setColour (juce::Label::textColourId, Theme::dim);
+    liveLabel->setJustificationType (juce::Justification::topLeft);
+    groups[midiTrigger].push_back (liveLabel);
 
     hintLabel = &put<juce::Label> (R (x, y + 50, w, 150));
     hintLabel->setComponentID ("sync-hint");
@@ -653,6 +663,18 @@ void ApeScapeEditor::timerCallback()
     updateVisibility();
     if (proc.selectedStage != lastStage)
         rebuildStageControls();
+
+    {
+        using Kick = ApeScapeProcessor::LiveKick;
+        const auto kick = proc.liveKickStatus();
+        liveLabel->setText (kick == Kick::off ? u8 ("Dispara con cada nota que reciba el plugin.")
+                            : kick == Kick::noDevice ? u8 ("Falta MASTER LINK en el proyecto. Mientras, dispara con las notas que reciba.")
+                            : kick == Kick::noTrack ? u8 ("Elige en MASTER LINK la pista del bombo, en BOMBO.")
+                                                    : u8 ("Sigue el bombo de la pista «") + proc.liveKickTrack() + u8 ("»."), juce::dontSendNotification);
+        liveLabel->setColour (juce::Label::textColourId, kick == Kick::following ? Theme::good : kick == Kick::off ? Theme::dim : Theme::accent2);
+        if (auto* hold = canvas.findChildWithID ("midi_hold"))
+            hold->setEnabled (kick != Kick::noTrack && kick != Kick::following);      // con el kick de Live no hay duración que mantener
+    }
 
     undoButton->setEnabled (envelope->canUndo());
     redoButton->setEnabled (envelope->canRedo());

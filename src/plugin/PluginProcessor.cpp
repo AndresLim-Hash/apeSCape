@@ -148,6 +148,8 @@ juce::AudioProcessorValueTreeState::ParameterLayout ApeScapeProcessor::createLay
     layout.add (std::make_unique<Bool> (id ("ceil_os"), "Ceiling Sobremuestreo x4 (clips)", false));
     // Añadido después (2026-12-21): al final, para no mover el orden de los que ya había.
     layout.add (std::make_unique<Bool> (id ("adapt_lock"), "Adaptive Phase lock", false));
+    // Añadido el 2026-12-28, también al final: los proyectos de antes no lo tienen y se abren con él apagado.
+    layout.add (std::make_unique<Bool> (id ("midi_live"), "MIDI Kick de Live", false));
     return layout;
 }
 
@@ -171,6 +173,7 @@ ApeScapeProcessor::ApeScapeProcessor()
     mode = raw ("trigger_mode");
     velocityDepth = raw ("midi_vel");
     midiHold = raw ("midi_hold");
+    kickLive = raw ("midi_live");
     detAlgorithm = raw ("det_algo");
     detSource = raw ("det_source");
     detSensitivity = raw ("det_sens");
@@ -731,10 +734,72 @@ void ApeScapeProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     setLatencySamples (reportedLatency);
 }
 
+int ApeScapeProcessor::collectLiveKicks (const ape::TransportInfo& transport, double loopEnd, int numSamples) noexcept
+{
+    if (! transport.playing || ! transport.hasPpq || numSamples <= 0)
+    {
+        kicksRunning = false;
+        return 0;
+    }
+    const double perSample = transport.bpm / (60.0 * getSampleRate()), start = transport.ppq;
+    const double lead = ape::Engine::leadMs * 0.001 * getSampleRate() * perSample;
+    constexpr double same = 1.0e-4;         // el margen con que el receptor da por llegado un golpe
+
+    double cursor = kicksScannedTo;
+    const bool fresh = ! kicksRunning || std::abs (start - kicksExpected) > 0.02 || cursor < start - 0.25;      // al empezar o al saltar
+    if (fresh)
+        cursor = start;
+    double end = start + numSamples * perSample + lead;
+    if (loopEnd > start)
+        end = std::min (end, loopEnd - 2.0 * same);     // lo que hay tras el final del bucle no va a sonar
+
+    int count = 0;
+    const auto add = [&] (double beat, int velocity)
+    {
+        if (count + 2 > maxNotesPerBlock)
+            return;
+        const int offset = juce::jlimit (0, numSamples - 1, (int) std::lround ((beat - lead - start) / perSample));
+        noteEvents[(size_t) count++] = { offset, true, (float) velocity / 127.0f };
+        noteEvents[(size_t) count++] = { offset, false, 0.0f };
+    };
+    for (int guard = 0; guard < maxNotesPerBlock; ++guard)
+    {
+        const auto m = link->at (masterlink::Source::Kick, cursor);
+        if (m.busy)                         // se está actualizando: se sigue desde aquí en el bloque siguiente
+        {
+            kicksScannedTo = cursor;
+            kicksExpected = start + numSamples * perSample;
+            kicksRunning = ! (fresh && guard == 0);
+            return count;
+        }
+        if (fresh && guard == 0 && m.hasNow && std::abs (m.since) <= same)      // antes de que empiece el clip es negativo
+            add (cursor, m.now.velocity);
+        if (! m.hasNext || m.until <= 0.0 || cursor + m.until > end + same)
+            break;
+        cursor += m.until;
+        add (cursor, m.next.velocity);
+    }
+    kicksScannedTo = std::max (cursor, end);
+    kicksExpected = start + numSamples * perSample;
+    kicksRunning = true;
+    return count;
+}
+
+ApeScapeProcessor::LiveKick ApeScapeProcessor::liveKickStatus() const
+{
+    if (kickLive->load() < 0.5f)
+        return LiveKick::off;
+    if (! link->alive())
+        return LiveKick::noDevice;
+    return liveKickTrack().isEmpty() ? LiveKick::noTrack : LiveKick::following;
+}
+
+juce::String ApeScapeProcessor::liveKickTrack() const { return juce::String::fromUTF8 (link->info().kickTrack.c_str()); }
+
 void ApeScapeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
-    const auto params = readParams();
+    auto params = readParams();
 
     if (trace.enabled)
     {
@@ -799,6 +864,7 @@ void ApeScapeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     midi.clear();
 
     ape::TransportInfo transport;
+    double loopEnd = 0.0;
     if (auto* head = getPlayHead())
         if (const auto position = head->getPosition())
         {
@@ -812,6 +878,9 @@ void ApeScapeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
                 transport.hasPpq = true;
             }
             transport.playing = position->getIsPlaying();
+            if (position->getIsLooping())
+                if (const auto loop = position->getLoopPoints())
+                    loopEnd = loop->ppqEnd;
             if (const auto signature = position->getTimeSignature())
             {
                 timeSigNumerator.store (signature->numerator, std::memory_order_relaxed);
@@ -819,6 +888,13 @@ void ApeScapeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
             }
         }
     transport.bpm = lastBpm;
+    if (params.mode == ape::TriggerMode::midi && kickLive->load (std::memory_order_relaxed) > 0.5f && link->alive())
+    {
+        numNotes = collectLiveKicks (transport, loopEnd, buffer.getNumSamples());
+        params.midiHold = false;        // MASTER LINK da el momento y la fuerza de cada golpe, no su duración
+    }
+    else
+        kicksRunning = false;
 
     auto mainBus = getBusBuffer (buffer, true, 0);
     float* channels[ape::maxChannels] = {};

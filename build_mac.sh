@@ -28,6 +28,7 @@ command -v cmake >/dev/null 2>&1 || fail "falta CMake. Instálalo desde https://
 command -v pkgbuild >/dev/null && command -v productbuild >/dev/null || fail "faltan pkgbuild/productbuild (vienen con macOS)"
 [ -f external/JUCE/CMakeLists.txt ] && [ -f external/clap-juce-extensions/CMakeLists.txt ] \
     || fail "faltan JUCE o clap-juce-extensions en external/. Si es un clon de git: git submodule update --init --recursive"
+[ -f "tools/installer/master_link/MASTER LINK.amxd" ] || fail "falta MASTER LINK en tools/installer/master_link"
 [ -f docs/manual/Manual-apeSCape.pdf ] || fail "falta docs/manual/Manual-apeSCape.pdf"
 echo "macOS $(sw_vers -productVersion), $(uname -m), $(cmake --version | head -1), versión de apeSCape $VERSION"
 
@@ -115,6 +116,14 @@ ditto "$VST3" "$STAGE/vst3/Library/Audio/Plug-Ins/VST3/Blackpanda/apeSCape.vst3"
 ditto "$AU" "$STAGE/au/Library/Audio/Plug-Ins/Components/apeSCape.component"
 ditto "$CLAP" "$STAGE/clap/Library/Audio/Plug-Ins/CLAP/Blackpanda/apeSCape.clap"
 cp docs/manual/Manual-apeSCape.pdf "$STAGE/docs/Applications/Blackpanda/apeSCape/"
+# MASTER LINK: con el manual y, al terminar, en la User Library de Live de quien instala.
+L=tools/installer/master_link; A="$STAGE/docs/Applications/Blackpanda/apeSCape"
+mkdir -p "$A/MASTER LINK" "$STAGE/scripts_docs"
+cp "$L/MASTER LINK.amxd" "$L/LEEME.txt" "$A/MASTER LINK/"
+touch -t "$(tr -d ' :\r\n-' < "$L/fecha.txt" | cut -c1-12)" "$A/MASTER LINK/MASTER LINK.amxd"   # su fecha: no sustituye a uno más nuevo
+tr -d '\r' < "$L/postinstall_mac.sh" > "$STAGE/scripts_docs/master_link"
+printf '#!/bin/sh\n"$(dirname "$0")/master_link" "/Applications/Blackpanda/apeSCape/MASTER LINK/MASTER LINK.amxd"\nexit 0\n' > "$STAGE/scripts_docs/postinstall"
+chmod +x "$STAGE/scripts_docs/master_link" "$STAGE/scripts_docs/postinstall"
 
 cat > "$STAGE/docs/Applications/Blackpanda/apeSCape/Desinstalar apeSCape.command" <<'EOF'
 #!/bin/bash
@@ -173,7 +182,7 @@ make_component() {
 make_component vst3 com.blackpanda.apescape.vst3 "$STAGE/scripts"
 make_component au com.blackpanda.apescape.au
 make_component clap com.blackpanda.apescape.clap
-make_component docs com.blackpanda.apescape.docs
+make_component docs com.blackpanda.apescape.docs "$STAGE/scripts_docs"
 
 mkdir -p "$STAGE/resources"
 cat > "$STAGE/resources/bienvenida.html" <<EOF
@@ -185,6 +194,7 @@ cat > "$STAGE/resources/bienvenida.html" <<EOF
 <li><b>Audio Unit</b> en /Library/Audio/Plug-Ins/Components (Logic, GarageBand y Ableton con AU)</li>
 <li><b>CLAP</b> en /Library/Audio/Plug-Ins/CLAP/Blackpanda</li>
 <li>El <b>manual</b> y el desinstalador en /Applications/Blackpanda/apeSCape</li>
+<li><b>MASTER LINK</b>, el dispositivo de Max for Live, en tu User Library: búscalo en el navegador de Live</li>
 </ul>
 <p>Cierra tu DAW antes de continuar. En «Personalizar» puedes elegir qué formatos instalar.</p>
 <p>Tus presets (Documentos/Blackpanda/apeSCape) no se tocan.</p>
@@ -214,7 +224,7 @@ cat > "$STAGE/distribution.xml" <<EOF
     <choice id="clap" title="CLAP" description="Para Bitwig, Reaper y otros DAW con CLAP.">
         <pkg-ref id="com.blackpanda.apescape.clap"/>
     </choice>
-    <choice id="docs" title="Manual y desinstalador" description="En /Applications/Blackpanda/apeSCape.">
+    <choice id="docs" title="Manual, MASTER LINK y desinstalador" description="MASTER LINK comunica Ableton Live con apeSCape. En /Applications/Blackpanda/apeSCape.">
         <pkg-ref id="com.blackpanda.apescape.docs"/>
     </choice>
     <pkg-ref id="com.blackpanda.apescape.vst3" version="$VERSION">vst3.pkg</pkg-ref>
@@ -229,7 +239,7 @@ productbuild --distribution "$STAGE/distribution.xml" --package-path "$STAGE/com
              --resources "$STAGE/resources" "$OUT" >/dev/null
 
 say "Contenido del instalador"
-pkgutil --payload-files "$OUT" | grep -E "\.(vst3|component|clap|pdf|command)$" || fail "el instalador no contiene lo esperado"
+pkgutil --payload-files "$OUT" | grep -E "\.(vst3|component|clap|pdf|command|amxd)$" || fail "el instalador no contiene lo esperado"
 
 # --- Imagen de disco (.dmg) con el instalador, el LÉEME y el manual --------------------------------------------
 say "Creando la imagen de disco"

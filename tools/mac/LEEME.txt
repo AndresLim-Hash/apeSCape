@@ -15,6 +15,7 @@ Dónde se instala (para todos los usuarios del Mac):
   AU:   /Library/Audio/Plug-Ins/Components/apeSCape.component
   CLAP: /Library/Audio/Plug-Ins/CLAP/Blackpanda/apeSCape.clap
   Manual y desinstalador: /Applications/Blackpanda/apeSCape
+  MASTER LINK (Ableton Live): tu User Library. Búscalo en el navegador de Live; hace falta Max for Live
 
 DESINSTALAR
 Doble clic en /Applications/Blackpanda/apeSCape/"Desinstalar apeSCape.command".

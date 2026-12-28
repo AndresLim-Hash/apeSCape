@@ -462,6 +462,57 @@ int main (int argc, char* argv[])
     check (std::abs ((double) editor->getWidth() / editor->getHeight() - (double) ApeScapeEditor::baseWidth / ApeScapeEditor::baseHeight) < 0.01, "la ventana conserva la proporción al redimensionar");
     editor->setSize (ApeScapeEditor::baseWidth, ApeScapeEditor::baseHeight);
 
+    // 7. Kick de Live con un MASTER LINK simulado.
+    set (processor, "interaction", 0.0f);
+    set (processor, "ceil_mode", 0.0f);
+    set (processor, "mb_on", 0.0f);
+    {
+        auto* hold = editor->findChildWithID ("nada");
+        std::function<juce::Component* (juce::Component&, const juce::String&)> find = [&] (juce::Component& c, const juce::String& id) -> juce::Component*
+        {
+            for (auto* child : c.getChildren())
+                if (child->getComponentID() == id)
+                    return child;
+                else if (auto* deeper = find (*child, id))
+                    return deeper;
+            return nullptr;
+        };
+        auto* text = dynamic_cast<juce::Label*> (find (*editor, "live-hint"));
+        hold = find (*editor, "midi_hold");
+        wait (150);
+        check (text != nullptr && text->isVisible() && text->getText().startsWith ("Dispara con cada nota"), "MIDI: dice que dispara con las notas");
+        set (processor, "midi_live", 1.0f);
+        wait (150);
+        check (text->getText().startsWith ("Falta MASTER LINK") && hold->isEnabled(), "Kick de Live sin dispositivo: lo dice", text->getText());
+        snapshot (*editor, folder, "7_kick_de_live_falta");
+        const auto message = [&] (const std::string& address, const std::string& types, std::initializer_list<int> numbers, const std::string& last)
+        {
+            std::string m;
+            const auto add = [&] (const std::string& t) { m += t; m.append (4 - t.size() % 4, '\0'); };
+            add (address);
+            add ("," + types);
+            for (const int n : numbers)
+                for (int shift = 24; shift >= 0; shift -= 8)
+                    m += (char) ((n >> shift) & 255);
+            if (! last.empty() || types.back() == 's')
+                add (last);
+            return processor.link->handle (m.data(), m.size());
+        };
+        const bool sent = message ("/ml/key", "iiiiis", { 1, 77, 1, 0, 2741 }, "mayor") && message ("/ml/play", "iiiiiiis", { 1, 77, 1, 0, 0, 0, 4 }, "");
+        wait (150);
+        check (text->getText().startsWith ("Elige en MASTER LINK"), "Kick de Live sin pista: lo dice", juce::String ((int) sent) + " " + text->getText());
+        message ("/ml/pattern", "iiiiiiiiiiiiii", { 1, 77, 1, 1, 4, 0, 0, 127, 1, 110, 2, 127, 3, 110 }, {});
+        message ("/ml/play", "iiiiiiis", { 1, 77, 1, 1, 0, 0, 4 }, juce::String::fromUTF8 ("Bombo").toStdString());
+        play (processor, head, 1.0);
+        message ("/ml/key", "iiiiis", { 1, 77, 1, 0, 2741 }, "mayor");
+        wait (150);
+        check (text->getText().contains ("Bombo") && ! hold->isEnabled(), "Kick de Live: dice la pista que sigue, y Mantener nota se apaga", text->getText());
+        snapshot (*editor, folder, "7_kick_de_live");
+        set (processor, "midi_live", 0.0f);
+        wait (150);
+        check (hold->isEnabled(), "al apagarlo, Mantener nota vuelve");
+    }
+
     // 6. Adaptive con Aprender grabando.
     set (processor, "trigger_mode", 0.0f);
     set (processor, "interaction", 1.0f);

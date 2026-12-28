@@ -5,14 +5,19 @@
 //   ... /desinstalar                          quita todo menos los presets del usuario
 //   ... /carpeta "C:\ruta"                    instala bajo esa carpeta, sin permisos ni registro (para pruebas)
 //
+// MASTER LINK (dispositivo de Max for Live) va a la carpeta del programa y a la User Library de Ableton Live. Esa copia la
+// comparten varios plugins: solo se cambia por una más nueva, y no se quita al desinstalar.
+//
 // Códigos de salida: 0 correcto, 1 cancelado, 2 error. Deja un registro en %TEMP%\apeSCape-instalacion.log.
 
 #include <windows.h>
 #include <shellapi.h>
 #include <shlobj.h>
 
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -49,6 +54,13 @@ std::wstring knownFolder (REFKNOWNFOLDERID id)
         result = raw;
     CoTaskMemFree (raw);
     return result;
+}
+
+void openLog (bool append)
+{
+    wchar_t temp[MAX_PATH] = {};
+    GetTempPathW (MAX_PATH, temp);
+    logFile.open (fs::path (temp) / L"apeSCape-instalacion.log", append ? std::ios::app : std::ios::trunc);
 }
 
 std::wstring ownPath()
@@ -93,6 +105,7 @@ int relaunchElevated (const std::wstring& arguments)
 struct Targets
 {
     fs::path vst3Bundle, clapFile, appFolder;
+    fs::path library;          // la User Library de Live en las pruebas; vacía: la de verdad
     fs::path oldVst3Bundle, oldClapFile;      // donde lo dejaban las versiones anteriores (sueltos en la raíz): se retiran
     bool system = true;        // false: carpeta de pruebas, sin registro
 };
@@ -109,6 +122,7 @@ Targets targetsFor (const std::wstring& testFolder)
         t.oldVst3Bundle = base / L"VST3" / L"apeSCape.vst3";
         t.oldClapFile = base / L"CLAP" / L"apeSCape.clap";
         t.system = false;
+        t.library = base / L"User Library";
         return t;
     }
     // Todos los plugins de la marca van juntos en una subcarpeta «Blackpanda» de cada carpeta de plugins.
@@ -163,6 +177,90 @@ void setRegistryNumber (HKEY key, const wchar_t* name, DWORD value)
     RegSetValueExW (key, name, 0, REG_DWORD, reinterpret_cast<const BYTE*> (&value), sizeof (value));
 }
 
+/** La User Library de las preferencias del Live usado más recientemente (Library.cfg) o, si no hay, la de siempre en Documentos. */
+fs::path liveLibrary()
+{
+    std::error_code error;
+    fs::path newest;
+    fs::file_time_type newestTime {};
+    for (fs::directory_iterator it (fs::path (knownFolder (FOLDERID_RoamingAppData)) / L"Ableton", error), end; ! error && it != end; it.increment (error))
+    {
+        const auto file = it->path() / L"Preferences" / L"Library.cfg";
+        std::error_code missing;
+        const auto time = fs::last_write_time (file, missing);
+        if (it->path().filename().wstring().rfind (L"Live", 0) == 0 && ! missing && (newest.empty() || time > newestTime))
+        {
+            newest = file;
+            newestTime = time;
+        }
+    }
+    if (! newest.empty())
+    {
+        std::ifstream in (newest, std::ios::binary);
+        const std::string text ((std::istreambuf_iterator<char> (in)), {});
+        const std::string mark = "ProjectPath Value=\"";
+        auto from = text.find ("<UserLibrary>");
+        if (from != std::string::npos && (from = text.find (mark, from)) != std::string::npos)
+        {
+            from += mark.size();
+            auto path = text.substr (from, text.find ('"', from) - from);
+            for (size_t at; (at = path.find ("&amp;")) != std::string::npos;)
+                path.replace (at, 5, "\x01");
+            for (auto& c : path)
+                if (c == '\x01')
+                    c = '&';
+            std::wstring wide ((size_t) MultiByteToWideChar (CP_UTF8, 0, path.data(), (int) path.size(), nullptr, 0), L'\0');
+            MultiByteToWideChar (CP_UTF8, 0, path.data(), (int) path.size(), wide.data(), (int) wide.size());
+            if (! wide.empty() && fs::is_directory (fs::path (wide), error))
+                return fs::path (wide).make_preferred();
+        }
+    }
+    return fs::path (knownFolder (FOLDERID_Documents)) / L"Ableton" / L"User Library";
+}
+
+/** La fecha de esta versión del dispositivo (fecha.txt, hora local): dice si la copia que hay es más nueva. */
+bool masterLinkDate (FILETIME& result)
+{
+    const HRSRC found = FindResourceW (nullptr, MAKEINTRESOURCEW (IDR_MASTERLINK_DATE), RT_RCDATA);
+    if (found == nullptr)
+        return false;
+    const std::string text (static_cast<const char*> (LockResource (LoadResource (nullptr, found))), SizeofResource (nullptr, found));
+    SYSTEMTIME local {}, utc {};
+    if (std::sscanf (text.c_str(), "%hu-%hu-%hu %hu:%hu:%hu", &local.wYear, &local.wMonth, &local.wDay, &local.wHour, &local.wMinute, &local.wSecond) != 6)
+        return false;
+    return TzSpecificLocalTimeToSystemTime (nullptr, &local, &utc) && SystemTimeToFileTime (&utc, &result);
+}
+
+unsigned long long ticks (const FILETIME& t) { return ((unsigned long long) t.dwHighDateTime << 32) | t.dwLowDateTime; }
+
+bool setDate (const fs::path& file, const FILETIME& date)
+{
+    const HANDLE handle = CreateFileW (file.c_str(), FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+    if (handle == INVALID_HANDLE_VALUE)
+        return false;
+    const bool ok = SetFileTime (handle, nullptr, nullptr, &date) != 0;
+    CloseHandle (handle);
+    return ok;
+}
+
+/** Pone MASTER LINK donde lo enseña el navegador de Live. Que falle no estropea la instalación: queda la copia de la carpeta del programa. */
+bool installMasterLink (const Targets& t)
+{
+    const fs::path target = (t.library.empty() ? liveLibrary() : t.library) / L"Presets" / L"MIDI Effects" / L"Max MIDI Effect" / L"MASTER LINK.amxd";
+    FILETIME ours {};
+    if (! masterLinkDate (ours))
+        return false;
+    WIN32_FILE_ATTRIBUTE_DATA existing {};
+    if (GetFileAttributesExW (target.c_str(), GetFileExInfoStandard, &existing) && ticks (existing.ftLastWriteTime) + 20000000ull >= ticks (ours))     // 2 s de margen
+    {
+        log (L"IGUAL " + target.wstring() + L"  (ya hay uno igual o más nuevo)");
+        return true;
+    }
+    const bool ok = writeResource (IDR_MASTERLINK, target) > 0 && setDate (target, ours);
+    log (std::wstring (ok ? L"OK    " : L"AVISO no se ha podido escribir ") + target.wstring());
+    return ok;
+}
+
 std::wstring install (const Targets& t)
 {
     struct Item { int id; fs::path target; const wchar_t* what; };
@@ -171,6 +269,8 @@ std::wstring install (const Targets& t)
         { IDR_VST3_MODULEINFO, t.vst3Bundle / L"Contents" / L"Resources" / L"moduleinfo.json", L"VST3 (descripción)" },
         { IDR_CLAP_BINARY, t.clapFile, L"CLAP" },
         { IDR_MANUAL, t.appFolder / L"Manual-apeSCape.pdf", L"manual" },
+        { IDR_MASTERLINK, t.appFolder / L"MASTER LINK" / L"MASTER LINK.amxd", L"dispositivo MASTER LINK" },
+        { IDR_MASTERLINK_README, t.appFolder / L"MASTER LINK" / L"LEEME.txt", L"texto de MASTER LINK" },
     };
 
     long long total = 0;
@@ -183,6 +283,10 @@ std::wstring install (const Targets& t)
                  + L"\n\nSi tu DAW está abierto, ciérralo y vuelve a intentarlo.";
         total += written;
     }
+
+    FILETIME date {};
+    if (masterLinkDate (date))
+        setDate (t.appFolder / L"MASTER LINK" / L"MASTER LINK.amxd", date);
 
     // Copias de versiones anteriores fuera de la carpeta de la marca: se quitan, o el DAW vería el plugin dos veces.
     std::error_code error;
@@ -241,6 +345,7 @@ std::wstring uninstall (const Targets& t)
     removeItem (t.vst3Bundle);
     removeItem (t.clapFile);
     removeItem (t.appFolder / L"Manual-apeSCape.pdf");
+    removeItem (t.appFolder / L"MASTER LINK");       // la de la User Library se queda: la usan otros plugins
     removeItem (t.oldVst3Bundle);
     removeItem (t.oldClapFile);
     // Las carpetas de la marca solo se quitan si quedan vacías: pueden tener otros plugins de Blackpanda.
@@ -296,7 +401,7 @@ int WINAPI wWinMain (HINSTANCE, HINSTANCE, PWSTR commandLine, int)
 {
     int count = 0;
     LPWSTR* arguments = CommandLineToArgvW (GetCommandLineW(), &count);
-    bool silent = false, remove = false;
+    bool silent = false, remove = false, elevatedCopy = false;
     std::wstring testFolder;
     for (int i = 1; i < count; ++i)
     {
@@ -305,6 +410,8 @@ int WINAPI wWinMain (HINSTANCE, HINSTANCE, PWSTR commandLine, int)
             silent = true;
         else if (argument == L"/desinstalar")
             remove = true;
+        else if (argument == L"/elevado")
+            elevatedCopy = true;
         else if (argument == L"/carpeta" && i + 1 < count)
             testFolder = arguments[++i];
     }
@@ -321,16 +428,24 @@ int WINAPI wWinMain (HINSTANCE, HINSTANCE, PWSTR commandLine, int)
             const std::wstring question = remove
                 ? title + L"\n\nSe va a desinstalar apeSCape de este equipo.\nTus presets (Documentos\\Blackpanda\\apeSCape) no se tocan.\n\n¿Continuar?"
                 : title + L" · Blackpanda\n\nSe va a instalar:\n\n  VST3:  " + targets.vst3Bundle.wstring() + L"\n  CLAP:  " + targets.clapFile.wstring()
-                        + L"\n  Manual:  " + targets.appFolder.wstring() + L"\n\nCierra tu DAW antes de continuar.\n\n¿Instalar?";
+                        + L"\n  Manual:  " + targets.appFolder.wstring()
+                        + L"\n  MASTER LINK, para Ableton Live:  tu User Library\n\nCierra tu DAW antes de continuar.\n\n¿Instalar?";
             if (MessageBoxW (nullptr, question.c_str(), title.c_str(), MB_YESNO | MB_ICONQUESTION) != IDYES)
                 return 1;
         }
         const int code = relaunchElevated (std::wstring (commandLine != nullptr ? commandLine : L"") + L" /elevado");
+        // Aquí y no en la copia con permisos: si los da otra cuenta, la User Library seguiría siendo la de quien instala.
+        if (code == 0 && ! remove)
+        {
+            openLog (true);
+            installMasterLink (targets);
+        }
         if (! silent)
         {
             if (code == 0)
                 MessageBoxW (nullptr, remove ? L"apeSCape se ha desinstalado."
-                                             : L"apeSCape se ha instalado.\n\nVuelve a escanear los plugins en tu DAW.\nEl manual está en la carpeta Blackpanda, dentro de Archivos de programa.",
+                                             : L"apeSCape se ha instalado.\n\nVuelve a escanear los plugins en tu DAW.\nEl manual está en la carpeta Blackpanda, dentro de Archivos de programa."
+                                               L"\n\nEn Ableton Live, para disparar con tu pista de bombo, busca MASTER LINK en el navegador y ponlo en una pista MIDI. Hace falta Max for Live.",
                              title.c_str(), MB_OK | MB_ICONINFORMATION);
             else if (code == 1)
                 MessageBoxW (nullptr, L"No se ha hecho ningún cambio: hace falta el permiso de administrador.", title.c_str(), MB_OK | MB_ICONWARNING);
@@ -339,12 +454,12 @@ int WINAPI wWinMain (HINSTANCE, HINSTANCE, PWSTR commandLine, int)
         return code;
     }
 
-    wchar_t temp[MAX_PATH] = {};
-    GetTempPathW (MAX_PATH, temp);
-    logFile.open (fs::path (temp) / L"apeSCape-instalacion.log", std::ios::trunc);
+    openLog (false);
     log (title + (remove ? L" · desinstalar" : L" · instalar") + (targets.system ? L"" : L" · carpeta de pruebas"));
 
     const std::wstring error = remove ? uninstall (targets) : install (targets);
+    if (error.empty() && ! remove && ! elevatedCopy)
+        installMasterLink (targets);
     log (error.empty() ? L"RESULTADO correcto" : L"RESULTADO error: " + error);
     if (! error.empty())
     {
