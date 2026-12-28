@@ -274,19 +274,32 @@ void ApeScapeEditor::buildHeader()
 void ApeScapeEditor::buildDisplay()
 {
     const int y = displayArea.getY();
-    static const char* const viewNames[2] = { "ENVOLVENTE", "SCOPE" };
-    static const char* const viewTips[2] = { "Edita la forma de la etapa elegida, sobre el kick y la salida.",
-                                             "Muestra la salida tras las cuatro etapas (verde) y el kick (gris), con guías a 0, -6, -12 y -24 dBFS." };
-    for (int v = 0; v < 2; ++v)
+    static const char* const viewNames[3] = { "ENVOLVENTE", "SCOPE", "SECCIONES" };
+    static const char* const viewTips[3] = { "Edita la forma de la etapa elegida, sobre el kick y la salida.",
+                                             "Muestra la salida tras las cuatro etapas (verde) y el kick (gris), con guías a 0, -6, -12 y -24 dBFS.",
+                                             "Más sidechain en el estribillo y menos en la estrofa, sin dibujar automatización: la cantidad de cada sección de la canción. "
+                                             "Con Ableton Live y MASTER LINK. El porcentaje es el de la sección que suena." };
+    for (int v = 0; v < 3; ++v)
     {
-        viewButtons[v] = &button (R (12 + v * 104, y, 100, 24), viewNames[v], viewTips[v], [this, v] { proc.scopeView = v == 1; updateVisibility(); });
-        viewButtons[v]->setComponentID (v == 0 ? "view-envelope" : "view-scope");
+        viewButtons[v] = &button (R (12 + v * 104, y, v == 2 ? 124 : 100, 24), viewNames[v], viewTips[v], [this, v]
+        {
+            proc.sectionsView = v == 2;
+            if (v < 2)
+                proc.scopeView = v == 1;
+            updateVisibility();
+        });
+        viewButtons[v]->setComponentID (v == 0 ? "view-envelope" : v == 1 ? "view-scope" : "view-sections");
     }
 
     envelope = &put<ui::EnvelopeEditor> (displayArea.withTrimmedTop (30), proc);
     envelope->setComponentID ("envelope");
     envelope->onEdited = [this] { canvas.repaint(); };
     playhead = &put<ui::Playhead> (juce::Rectangle<int> (0, 0, 1, 1));
+    groups[plotViews].push_back (envelope);
+
+    sectionsPanel = &put<ui::SectionsView> (displayArea.withTrimmedTop (30), proc);
+    sectionsPanel->setComponentID ("sections");
+    groups[sectionTools].push_back (sectionsPanel);
 
     // Herramientas de la envolvente (a la derecha de las pestañas).
     int x = displayArea.getRight();
@@ -310,6 +323,20 @@ void ApeScapeEditor::buildDisplay()
     snap.setToggleState (true, juce::dontSendNotification);
     snap.onClick = [this, &snap] { envelope->snap = snap.getToggleState(); };
 
+    // Herramientas de Secciones.
+    x = displayArea.getRight();
+    tool (96, "Todo al 100 %", "Devuelve todas las secciones a la cantidad normal, la que marcan tus etapas.", [this] { proc.resetSectionAmounts(); }, sectionTools)
+        .setComponentID ("sections-reset");
+    sectionsOn = &tool (100, "Por sección", "Aplica a cada sección su cantidad. Escala la profundidad de las cuatro etapas y la Cantidad de Spectra y de RingMod; la fase, el nivel y la "
+                                            "mezcla no cambian. Apagado, todo suena con la cantidad normal. Se guarda con el proyecto, no con los presets.",
+                        [this] { proc.setSectionsOn (! proc.getSections().on); }, sectionTools);
+    sectionsOn->setComponentID ("sections-on");
+    sectionsHint = &put<juce::Label> (R (380, y, x - 386, 24));
+    sectionsHint->setComponentID ("sections-hint");
+    sectionsHint->setFont (Theme::font (12.0f));
+    sectionsHint->setJustificationType (juce::Justification::centredRight);
+    groups[sectionTools].push_back (sectionsHint);
+
     // Herramientas del Scope.
     x = displayArea.getRight();
     tool (26, "+", "Hace la onda más alta (zoom vertical, hasta 32x).", [this] { envelope->zoom = juce::jmin (32.0f, envelope->zoom * 2.0f); }, scopeTools)
@@ -329,7 +356,7 @@ void ApeScapeEditor::buildDisplay()
     sum.setComponentID ("scope-sum");
     sum.onClick = [this, &sum] { envelope->showSum = sum.getToggleState(); };
 
-    addHelpDot (secDisplay, R (12, y, 212, 24), {}, Theme::accent);
+    addHelpDot (secDisplay, R (12, y, 336, 24), {}, Theme::accent);
 }
 
 void ApeScapeEditor::buildStagePanel()
@@ -642,14 +669,15 @@ void ApeScapeEditor::buildOutputPanel()
 void ApeScapeEditor::updateVisibility()
 {
     const int mode = (int) paramValue (proc, "trigger_mode"), interaction = (int) paramValue (proc, "interaction"), ceiling = (int) paramValue (proc, "ceil_mode");
-    const bool shown[numGroups] = { ! proc.scopeView, proc.scopeView, mode == 2, mode == 1, mode == 0,
+    const bool shown[numGroups] = { ! proc.sectionsView && ! proc.scopeView, ! proc.sectionsView && proc.scopeView, proc.sectionsView, ! proc.sectionsView, mode == 2, mode == 1, mode == 0,
                                     interaction == 1, interaction == 2, interaction == 3, ceiling == 1, ceiling == 2, ceiling == 2 || ceiling == 3,
                                     interaction == 0, ceiling != 0 };
     for (int g = 0; g < numGroups; ++g)
         for (auto* c : groups[(size_t) g])
             c->setVisible (shown[g]);
-    for (int v = 0; v < 2; ++v)
-        viewButtons[v]->setToggleState (proc.scopeView == (v == 1), juce::dontSendNotification);
+    const int view = proc.sectionsView ? 2 : proc.scopeView ? 1 : 0;
+    for (int v = 0; v < 3; ++v)
+        viewButtons[v]->setToggleState (v == view, juce::dontSendNotification);
     for (int slot = 0; slot < 2; ++slot)
         abButtons[slot]->setToggleState (proc.getAbSlot() == slot, juce::dontSendNotification);
 }
@@ -674,6 +702,24 @@ void ApeScapeEditor::timerCallback()
         liveLabel->setColour (juce::Label::textColourId, kick == Kick::following ? Theme::good : kick == Kick::off ? Theme::dim : Theme::accent2);
         if (auto* hold = canvas.findChildWithID ("midi_hold"))
             hold->setEnabled (kick != Kick::noTrack && kick != Kick::following);      // con el kick de Live no hay duración que mantener
+    }
+
+    {
+        using State = Sections::State;
+        const auto now = proc.getSections();
+        float amount = 1.0f;
+        for (const auto& row : now.rows)
+            if (row.playing)
+                amount = row.amount;
+        viewButtons[2]->setButtonText (now.on && now.state == State::ready ? "SECCIONES " + juce::String (juce::roundToInt (amount * 100.0f)) + " %" : juce::String ("SECCIONES"));
+        sectionsOn->setToggleState (now.on, juce::dontSendNotification);
+        sectionsHint->setText (now.state == State::noDevice ? u8 ("Falta MASTER LINK en el proyecto: suena la cantidad normal.")
+                               : now.state == State::noSections ? u8 ("Sin localizadores ni escenas: suena la cantidad normal.")
+                               : ! now.on ? u8 ("Apagado: todas suenan con la cantidad normal.")
+                                          : juce::String(), juce::dontSendNotification);
+        sectionsHint->setColour (juce::Label::textColourId, now.on && now.state == State::noDevice ? Theme::accent2 : Theme::dim);
+        if (proc.sectionsView)
+            sectionsPanel->refresh();
     }
 
     undoButton->setEnabled (envelope->canUndo());
@@ -706,7 +752,7 @@ void ApeScapeEditor::timerCallback()
     // y las miniaturas y los botones de etapa esperan a que cambie algún parámetro.
     envelope->refresh();
     const int playX = envelope->playheadX();
-    playhead->setVisible (playX >= 0);
+    playhead->setVisible (playX >= 0 && ! proc.sectionsView);
     if (playX >= 0)
     {
         const auto plot = envelope->plotBounds();

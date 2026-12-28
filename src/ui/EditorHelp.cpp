@@ -171,6 +171,9 @@ void ApeScapeEditor::startTour (bool automatic)
                                        "Así comparas dos ajustes sin perder ninguno."), ids ({ "ab-a", "ab-b", "ab-copy" }) },
         { "Visor", u8 ("ENVOLVENTE dibuja la forma de la etapa elegida a lo largo de su ciclo: arriba el bajo suena entero, abajo queda en silencio. "
                        "Detrás se ven el kick y la salida. SCOPE muestra la señal real tras las cuatro etapas."), fixedArea (displayArea) },
+        { "Secciones", u8 ("Más sidechain en el estribillo y menos en la estrofa, sin dibujar automatización. En esta vista, cada sección de tu canción tiene su cantidad: "
+                           "los localizadores de Arrangement y las escenas de Session."), ids ({ "view-sections" }), {},
+          u8 ("necesita Ableton Live con MASTER LINK en una pista MIDI. Viene apagado: se enciende con Por sección.") },
         { "Etapas", u8 ("Cuatro etapas en serie, cada una con su color. Pulsa un número para editarla; su punto la enciende o la apaga. "
                         "Mix decide cuánto baja, División cuánto dura su ciclo, y Posición y Curva lo afinan."), fixedArea (stagePanel), {},
           u8 ("etapa 1 al 100 % con 1/4 para el bombeo clásico de un 4/4.") },
@@ -254,10 +257,19 @@ std::vector<Guide::Step> ApeScapeEditor::sectionSteps (int section)
             break;
 
         case secDisplay:
-            add ({ "Visor", u8 ("La parte grande de la ventana tiene dos vistas. ENVOLVENTE: la forma de la etapa elegida a lo largo de un ciclo (su División); "
-                                "arriba el bajo suena entero y abajo queda en silencio. SCOPE: la señal real tras las cuatro etapas. La vista se guarda con el proyecto."),
-                   fixedArea (displayArea), {}, {}, each ({ "view-envelope", "view-scope" }) });
-            if (! proc.scopeView)
+            add ({ "Visor", u8 ("La parte grande de la ventana tiene tres vistas. ENVOLVENTE: la forma de la etapa elegida a lo largo de un ciclo (su División); "
+                                "arriba el bajo suena entero y abajo queda en silencio. SCOPE: la señal real tras las cuatro etapas. SECCIONES: cuánto sidechain lleva cada parte de la canción. La vista se guarda con el proyecto."),
+                   fixedArea (displayArea), {}, {}, each ({ "view-envelope", "view-scope", "view-sections" }) });
+            if (proc.sectionsView)
+            {
+                add ({ u8 ("Cantidad por sección"), u8 ("Una columna por sección: los localizadores de Arrangement y las escenas de Session que tengan nombre. Arrastra arriba o abajo para "
+                                                   "dar su cantidad: 100 % es lo que marcan tus etapas y 0 %, nada. Las que se llaman igual comparten cantidad."),
+                       ids ({ "sections" }), {}, u8 ("ajusta las etapas a gusto del estribillo y baja la estrofa al 50 %.") });
+                add ({ "Encender y restablecer", u8 ("Por sección aplica las cantidades: cambian justo antes de cada sección, sin saltos. Afecta a las cuatro etapas, a Spectra y a RingMod. "
+                                                     "Todo al 100 % las devuelve a la normal. Se guardan con el proyecto, no con los presets."),
+                       ids ({ "sections-on", "sections-reset" }), {}, u8 ("necesita Ableton Live con MASTER LINK en una pista MIDI. Si cambias el nombre de una sección, conserva su cantidad.") });
+            }
+            else if (! proc.scopeView)
             {
                 add ({ "Editar la forma", u8 ("En la forma Personalizada: clic para añadir un punto, arrastrar para moverlo, clic derecho para borrarlo y "
                                               "arrastrar el rombo de un tramo para curvarlo. En una forma de fábrica, arrastrar a los lados mueve la "
@@ -275,8 +287,8 @@ std::vector<Guide::Step> ApeScapeEditor::sectionSteps (int section)
                                                      "kick y salida sumados, como se oyen: donde se cancelan, la suma se hunde. + y − cambian el zoom vertical."),
                        ids ({ "scope-span", "scope-sum", "scope-zoom-in", "scope-zoom-out" }) });
             }
-            add ({ "Cambiar de vista", u8 ("ENVOLVENTE para dibujar y SCOPE para comprobar el resultado. Solo cambia lo que se ve, nunca el sonido."),
-                   ids ({ "view-envelope", "view-scope" }) });
+            add ({ "Cambiar de vista", u8 ("ENVOLVENTE para dibujar, SCOPE para comprobar el resultado y SECCIONES para repartirlo por la canción. Cambiar de vista nunca cambia el sonido."),
+                   ids ({ "view-envelope", "view-scope", "view-sections" }) });
             break;
 
         case secStages:

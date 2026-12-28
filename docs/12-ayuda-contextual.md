@@ -10,7 +10,7 @@ Hecho el 2026-11-17 siguiendo el sistema de Reanima (`Reanima/Source/Guide.*`, `
 | `Guide` | `src/ui/Guide.h` | Capa sobre el lienzo. Cada paso oscurece todo menos su control, lo rodea y lo explica en un bocadillo colocado debajo, encima o a un lado, nunca encima del control. El control iluminado sigue funcionando (`hitTest` deja pasar los clics dentro del contorno). Anterior / Siguiente / Cerrar, flechas, Intro y Esc, «n / total» y un punto por paso. |
 | `HelpDot` | `src/ui/Guide.h` | El «?» junto al título de cada panel (y tras ENVOLVENTE/SCOPE en el visor). Abre la guía de su sección; pulsado otra vez, la cierra. |
 | Botón «?» de la cabecera | `PluginEditor.cpp` | Menú: tour, guía de cada una de las 9 secciones y el manual PDF instalado (desactivado si no está instalado). Con una guía abierta, la cierra. |
-| Contenido | `src/ui/EditorHelp.cpp` | El tour (13 pasos) y las guías de las 9 secciones. Las de Visor, Disparo, Interacción y Salida se construyen según el modo que haya puesto (envolvente o scope; Sync, MIDI o Audio; Adaptive, Spectra o RingMod; tipo de Ceiling). |
+| Contenido | `src/ui/EditorHelp.cpp` | El tour (14 pasos) y las guías de las 9 secciones. Las de Visor, Disparo, Interacción y Salida se construyen según el modo que haya puesto (envolvente, scope o secciones; Sync, MIDI o Audio; Adaptive, Spectra o RingMod; tipo de Ceiling). |
 | Tooltips | `PluginEditor.cpp`, `Views.h`, `Look.h` | Todos los controles, revisados con rango y unidades. `Knob` y `ChoiceBox` también lo muestran sobre su nombre, y la caja del valor de cada mando lo copia. Cada forma de fábrica describe lo que hace. |
 
 Cada paso encuentra su control por el identificador del componente (`setComponentID`): el del parámetro para mandos,
@@ -32,7 +32,7 @@ escalado, también a cualquier tamaño de ventana.
 - El tour se abre solo en la primera apertura, ofrece la casilla, marca la instancia y no se repite al reabrir la ventana,
   ni tras guardar y abrir el proyecto, presets, A/B o INIT. Un proyecto sin la propiedad no lo abre.
 - Siguiente, Anterior, flecha, Terminar, Esc; repetirlo desde la ayuda empieza desde el principio y sin la casilla.
-- Los 13 pasos del tour y 108 guías (9 secciones × 12 combinaciones de disparo, interacción, Ceiling, vista y etapa):
+- Los 14 pasos del tour y 108 guías (9 secciones × 12 combinaciones de disparo, interacción, Ceiling, vista y etapa):
   cada paso encuentra su control visible, el bocadillo cabe en la ventana y no tapa el control.
 - El tour al 50, 75, 150 y 200 %: lo mismo, medido también en coordenadas de la ventana escalada.
 - Los «?» de las 9 secciones se ven, tienen explicación y no tapan ningún control.

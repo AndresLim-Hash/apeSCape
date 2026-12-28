@@ -55,6 +55,7 @@ struct Head final : juce::AudioPlayHead
     double rate = 48000.0, bpm = 120.0, ppqOffset = 0.0;
     juce::int64 samples = 0;
     bool playing = true, give = true;
+    double loopStart = 0.0, loopEnd = 0.0;
 
     juce::Optional<PositionInfo> getPosition() const override
     {
@@ -65,6 +66,11 @@ struct Head final : juce::AudioPlayHead
         info.setTimeInSamples (samples);
         info.setPpqPosition (ppqOffset + (double) samples / rate * bpm / 60.0);
         info.setIsPlaying (playing);
+        if (loopEnd > loopStart)
+        {
+            info.setIsLooping (true);
+            info.setLoopPoints (juce::AudioPlayHead::LoopPoints { loopStart, loopEnd });
+        }
         return info;
     }
 };
@@ -806,14 +812,312 @@ void testLiveKick()
         check (rig.finite, "un redoble imposible no rompe nada");
     }
 }
+
+// --- 13. Cantidad por sección, con un MASTER LINK simulado
+void testSections()
+{
+    constexpr double rate = 48000.0, perBeat = 24000.0;      // a 120 bpm
+    using Names = std::vector<std::pair<double, std::string>>;
+    int revision = 0;
+    const auto list = [&] (masterlink::Receiver& r, int kind, const Names& names)
+    {
+        Osc m ("/ml/sections");
+        m.i (++revision).i (kind).i ((int) names.size()).i (0);
+        for (const auto& [beat, name] : names)
+            m.f ((float) beat).s (name);
+        return m.send (r);
+    };
+    const auto scene = [] (masterlink::Receiver& r, int index, const std::string& name) { return Osc ("/ml/scene").i (index).s (name).send (r); };
+    const auto next = [] (masterlink::Receiver& r, int index, const std::string& name, double beat) { return Osc ("/ml/next").i (index).s (name).f ((float) beat).send (r); };
+    const auto id = [] (const char* name) { return SectionId { juce::String::fromUTF8 (name), false, -1 }; };
+    const auto shown = [] (ApeScapeProcessor& p)
+    {
+        juce::StringArray all;
+        for (const auto& r : p.getSections().rows)
+            all.add (r.id.label() + " " + juce::String (juce::roundToInt (r.amount * 100.0f)) + (r.playing ? "*" : "") + (r.waiting ? "+" : ""));
+        return all.joinIntoString (", ");
+    };
+    const auto reference = [&] (bool ducking, double seconds)
+    {
+        Rig rig (rate, 512);
+        setParam (rig.p, "s1_on", ducking ? 1.0f : 0.0f);
+        rig.run (seconds, 512);
+        return rig.captured;
+    };
+    const auto full = reference (true, 8.0), dry = reference (false, 8.0);
+    // La cantidad que se oye en cada muestra: cuánto del ducking normal queda. Solo donde el ducking se nota.
+    const auto heard = [&] (const std::vector<float>& out, double fromBeat, double toBeat)
+    {
+        double lo = 9.0, hi = -9.0;
+        for (auto i = (size_t) std::max (0.0, fromBeat * perBeat); i < std::min (out.size(), (size_t) (toBeat * perBeat)); ++i)
+            if (const double d = (double) full[i] - dry[i]; std::abs (d) > 0.1)
+            {
+                const double a = ((double) out[i] - dry[i]) / d;
+                lo = std::min (lo, a);
+                hi = std::max (hi, a);
+            }
+        return std::pair { lo, hi };
+    };
+    const auto isAbout = [] (std::pair<double, double> range, double amount) { return std::abs (range.first - amount) < 0.01 && std::abs (range.second - amount) < 0.01; };
+    const auto text = [] (std::pair<double, double> r) { return juce::String (100.0 * r.first, 1) + " a " + juce::String (100.0 * r.second, 1) + " %"; };
+    const Names song { { 2.0, "Estrofa" }, { 6.0, "Estribillo" }, { 10.0, "estrofa" }, { 14.0, "Final" } };
+
+    // Apagada, o sin MASTER LINK: exactamente lo de siempre.
+    {
+        Rig rig (rate, 512);
+        rig.p.setSectionAmount (id ("Estrofa"), 0.4f, true);
+        rig.p.setSectionsOn (true);
+        pump (150);
+        rig.run (2.0, 512);
+        check (std::equal (rig.captured.begin(), rig.captured.end(), full.begin()) && rig.p.getSections().state == Sections::State::noDevice, "secciones sin MASTER LINK: la cantidad normal, muestra a muestra");
+        Rig off (rate, 512);
+        off.p.setSectionAmount (id ("Estrofa"), 0.4f, true);
+        list (*off.p.link, 0, song);
+        pump (150);
+        off.run (8.0, 512);
+        check (off.captured == full, "secciones apagadas: la cantidad normal, muestra a muestra");
+    }
+
+    // Con la canción parada, la marcada es la de donde está el cursor, aunque el dibujo de la envolvente siga girando.
+    {
+        Rig rig (rate, 512);
+        rig.p.setSectionsOn (true);
+        rig.p.setSectionAmount (id ("Final"), 0.25f, true);
+        list (*rig.p.link, 0, { { 0.0, "Estrofa" }, { 2.0, "Final" } });
+        rig.head.playing = false;
+        for (int i = 0; i < 300; ++i)       // 3 s; Live, parado, repite siempre la misma posición
+        {
+            rig.block (512);
+            rig.head.samples = 0;
+        }
+        pump (200);
+        check (shown (rig.p) == "Estrofa 100*, Final 25", "con la canción parada, la sección marcada es la del cursor", shown (rig.p));
+    }
+
+    // Arrangement: cada sección con lo suyo, con cualquier tamaño de bloque.
+    std::vector<float> first;
+    for (int pattern = 0; pattern < 3; ++pattern)
+    {
+        Rig rig (rate, 1024);
+        rig.p.setSectionsOn (true);
+        rig.p.setSectionAmount (id ("ESTROFA"), 0.4f, true);
+        rig.p.setSectionAmount (id ("Final"), 0.0f, true);
+        const bool sent = list (*rig.p.link, 0, song);
+        pump (200);
+        const int allocationsBefore = audioAllocations.load();
+        std::mt19937 random (5);
+        while (rig.head.samples < (juce::int64) (8.0 * rate))
+            rig.block (std::min ((int) (8.0 * rate - (double) rig.head.samples), pattern == 0 ? 512 : pattern == 1 ? 37 : 1 + (int) (random() % 1000)));
+        if (pattern > 0)
+        {
+            double worst = 0.0;
+            for (size_t i = 0; i < first.size(); ++i)
+                worst = std::max (worst, (double) std::abs (first[i] - rig.captured[i]));
+            check (worst < 1.0e-4, "secciones: igual con bloques " + juce::String (pattern == 1 ? "de 37" : "al azar"), db (worst));
+            continue;
+        }
+        first = rig.captured;
+        const double lead = 0.023 * rate / perBeat;
+        const auto a = heard (first, 0.0, 2.0 - lead), b = heard (first, 2.0, 6.0 - lead), c = heard (first, 6.0, 10.0 - lead), d = heard (first, 10.0, 14.0 - lead), e = heard (first, 14.0, 16.0);
+        check (sent && isAbout (a, 1.0), "antes del primer localizador, la normal", text (a));
+        check (isAbout (b, 0.4), "Estrofa al 40 %, desde su primer golpe", text (b));
+        check (isAbout (c, 1.0), "Estribillo al 100 %, desde su primer golpe", text (c));
+        check (isAbout (d, 0.4), "la segunda estrofa, aunque cambien las mayúsculas, igual que la primera", text (d));
+        check (isAbout (e, 0.0), "Final al 0 %: sin sidechain", text (e));
+        check (audioAllocations.load() == allocationsBefore, "secciones: ninguna reserva de memoria en el audio");
+        check (rig.p.getLatencySamples() == 0, "secciones: sin latencia");
+    }
+
+    // Spectra y RingMod también: una sección al 0 % suena como su Cantidad a cero; al 50 %, como su Cantidad a la mitad.
+    for (const auto& [mode, amountId, name] : { std::tuple { 2.0f, "spec_amount", "Spectra" }, std::tuple { 3.0f, "ring_amount", "RingMod" } })
+        for (const float part : { 0.0f, 0.5f })
+        {
+            const auto render = [&] (bool bySection)
+            {
+                Rig rig (rate, 512);
+                setParam (rig.p, "interaction", mode);
+                setParam (rig.p, "s1_mix", bySection ? 80.0f : 80.0f * part);
+                setParam (rig.p, amountId, bySection ? 60.0f : 60.0f * part);
+                if (bySection)
+                {
+                    rig.p.setSectionsOn (true);
+                    rig.p.setSectionAmount (id ("Estrofa"), part, true);
+                    list (*rig.p.link, 0, { { 0.0, "Estrofa" } });
+                    pump (200);
+                }
+                rig.run (2.0, 512);
+                return rig.captured;
+            };
+            const auto a = render (true), b = render (false);
+            double worst = 0.0;
+            for (size_t i = 0; i < a.size(); ++i)
+                worst = std::max (worst, (double) std::abs (a[i] - b[i]));
+            check (worst < 1.0e-4, juce::String (name) + ": la sección al " + juce::String (juce::roundToInt (part * 100.0f)) + " % equivale a bajar etapas y Cantidad", db (worst));
+        }
+
+    // El cambio en sí, en mitad de un ducking a fondo: la ganancia nunca da un salto.
+    {
+        ape::SectionTable table;
+        table.on = true;
+        table.count = 2;
+        table.beats = { 0.0, 4.0 };
+        table.amounts = { 1.0f, 0.0f };
+        const double perSample = 1.0 / perBeat;
+        const auto follow = [&] (double loopStart, double loopEnd, int delay, double start, int samples)
+        {
+            ape::SectionDepth depth;
+            depth.prepare (rate);
+            std::vector<float> out;
+            double song_ = start;
+            for (int i = 0; i < samples; ++i)
+            {
+                if (i % 64 == 0)
+                    depth.beginBlock ({ &table, loopStart, loopEnd });
+                out.push_back (depth.process (song_ - delay * perSample, perSample, true));
+                song_ += perSample;
+                if (loopEnd > loopStart && song_ >= loopEnd - 1.0e-9)
+                    song_ = loopStart;
+            }
+            return out;
+        };
+        const auto out = follow (0.0, 0.0, 0, 3.0, 48000);
+        double jump = 0.0;
+        for (size_t i = 1; i < out.size(); ++i)
+            jump = std::max (jump, (double) std::abs (out[i] - out[i - 1]));
+        const auto at = [&] (double ms) { return out[(size_t) (perBeat + ms * 0.001 * rate)]; };
+        check (jump < 0.0011 && at (-24.0) == 1.0f && at (-2.9) == 0.0f, "el cambio dura 20 ms y acaba 3 ms antes de la sección, sin saltos", "mayor paso " + juce::String (jump, 5));
+
+        // Bucle dentro de una sección, pegado a la siguiente: no se cuela la cantidad de la de después, tampoco con latencia.
+        for (const int delay : { 0, 5040 })
+        {
+            const auto loop = follow (2.0, 4.0, delay, 3.0, 200000);
+            check (*std::min_element (loop.begin(), loop.end()) == 1.0f, "un bucle hasta el final de la sección no toma la cantidad de la siguiente, latencia " + juce::String (delay));
+        }
+        // Bucle que empieza al 100 % y acaba al 0 %: la vuelta al principio ya llega con la cantidad del principio.
+        for (const int delay : { 0, 5040 })
+        {
+            const auto loop = follow (3.0, 5.0, delay, 3.0, 200000);
+            const auto wrap = (size_t) (2.0 * perBeat) + (size_t) delay;
+            check (loop[wrap] == 1.0f && loop[wrap - 1200] == 0.0f, "al repetir el bucle, el primer golpe ya lleva su cantidad, latencia " + juce::String (delay));
+        }
+    }
+
+    // Session: entra la escena en su compás aunque Live lo cuente tarde; una anulada no entra.
+    {
+        Rig rig (rate, 480);
+        rig.p.setSectionsOn (true);
+        rig.p.setSectionAmount (id ("Estrofa"), 0.4f, true);
+        list (*rig.p.link, 0, { { 0.0, "Final" } });
+        rig.p.setSectionAmount (id ("Final"), 0.0f, true);
+        list (*rig.p.link, 1, { { -1.0, "Estrofa" }, { -1.0, "Estribillo" }, { -1.0, "" } });
+        scene (*rig.p.link, 0, "Estrofa");
+        pump (200);
+        rig.run (1.0, 480);                                    // hasta el pulso 2
+        const bool queued = next (*rig.p.link, 1, "Estribillo", 4.0);
+        pump (200);
+        check (queued && shown (rig.p) == "Final 0, Estrofa 40*, Estribillo 100+", "Session: dice la que suena y la que espera", shown (rig.p));
+        rig.run (0.98, 480);                                   // 20 ms antes del compás Live deja de anunciarla
+        next (*rig.p.link, -1, "", -1.0);
+        pump (200);
+        rig.run (0.12, 480);                                   // el audio ya ha entrado y Live aún cuenta la anterior
+        scene (*rig.p.link, 1, "Estribillo");
+        pump (200);
+        rig.run (0.9, 480);                                    // pulso 6
+        next (*rig.p.link, 0, "Estrofa", 12.0);
+        pump (200);
+        next (*rig.p.link, -1, "", -1.0);                      // anulada
+        pump (200);
+        rig.run (5.0, 480);
+        const double lead = 0.023 * rate / perBeat;
+        const auto a = heard (rig.captured, 0.0, 4.0 - lead), b = heard (rig.captured, 4.0, 16.0);
+        check (isAbout (a, 0.4), "Session: la escena que suena manda sobre los localizadores", text (a));
+        check (isAbout (b, 1.0), "Session: la escena lanzada entra en su compás, y una anulada no entra", text (b));
+    }
+
+    // Cambiar el nombre, guardar y abrir, presets y A/B.
+    {
+        Rig rig (rate, 512);
+        rig.p.setSectionsOn (true);
+        rig.p.setSectionAmount (id ("Estrofa"), 0.4f, true);
+        rig.p.setSectionAmount (id ("Final"), 0.7f, true);
+        list (*rig.p.link, 0, song);
+        pump (200);
+        list (*rig.p.link, 0, { { 2.0, "Verso ñ" }, { 6.0, "Estribillo" }, { 10.0, "estrofa" }, { 14.0, "Coda" } });
+        pump (200);
+        check (shown (rig.p).startsWith ("Verso " + juce::String::fromUTF8 ("ñ") + " 40") && shown (rig.p).endsWith ("Estribillo 100, estrofa 40, Coda 70"), "al cambiar el nombre conserva la cantidad, y la otra con el nombre de antes también", shown (rig.p));
+        list (*rig.p.link, 0, { { 0.0, "Intro" }, { 2.0, "Verso ñ" }, { 6.0, "Coda" }, { 10.0, "estrofa" }, { 14.0, "Coda" } });
+        pump (200);
+        check (shown (rig.p).endsWith ("Coda 70, estrofa 40"), "con un nombre que ya existía, toma la cantidad de ese", shown (rig.p));
+
+        const auto before = shown (rig.p);
+        rig.p.loadFactoryPreset (3);
+        rig.p.switchAb (1);
+        rig.p.resetToDefaults();
+        check (shown (rig.p) == before && rig.p.getSections().on, "presets, INIT y A/B no tocan las secciones");
+        check (! rig.p.getStateAsXml().contains ("Coda"), "un preset no guarda las secciones");
+
+        juce::MemoryBlock state;
+        rig.p.getStateInformation (state);
+        const auto otherOwner = std::make_unique<ApeScapeProcessor>();     // es grande: fuera de la pila
+        auto& other = *otherOwner;
+        other.setStateInformation (state.getData(), (int) state.getSize());
+        check (other.getSections().on && shown (other).contains ("Coda 70"), "se guardan y se abren con el proyecto", shown (other));
+        juce::MemoryBlock again;
+        other.getStateInformation (again);
+        const auto thirdOwner = std::make_unique<ApeScapeProcessor>();     // es grande: fuera de la pila
+        auto& third = *thirdOwner;                        // el orden de las propiedades solo se asienta tras la primera carga
+        third.setStateInformation (again.getData(), (int) again.getSize());
+        juce::MemoryBlock last;
+        third.getStateInformation (last);
+        check (again == last && shown (third) == shown (other), "guardar y abrir otra vez da el mismo proyecto");
+        const auto freshOwner = std::make_unique<ApeScapeProcessor>();     // es grande: fuera de la pila
+        auto& fresh = *freshOwner;
+        juce::MemoryBlock plain;
+        fresh.getStateInformation (plain);
+        other.setStateInformation (plain.getData(), (int) plain.getSize());
+        check (! other.getSections().on && ! juce::String::fromUTF8 ((const char*) plain.getData() + 8, (int) plain.getSize() - 9).contains ("sections="), "un proyecto sin secciones las deja apagadas");
+        for (const char* bad : { "x", "{\"on\":true,\"amounts\":[{\"a\":\"hola\"},7],\"locators\":5}", "[]" })
+        {
+            Sections broken;
+            broken.fromString (bad);
+            ape::SectionTable table;
+            broken.fill (table);
+        }
+        check (true, "un texto estropeado no rompe nada");
+    }
+
+    // Se pierde la señal: a mitad de la canción y al exportar sigue igual; parada, vuelve a la normal.
+    {
+        Rig rig (rate, 512);
+        rig.p.setSectionsOn (true);
+        rig.p.setSectionAmount (id ("Estrofa"), 0.4f, true);
+        list (*rig.p.link, 0, { { 0.0, "Estrofa" } });
+        pump (200);
+        rig.run (0.5, 512);
+        pump (3400);
+        rig.run (0.5, 512);
+        check (! rig.p.link->alive() && isAbout (heard (rig.captured, 0.0, 2.0), 0.4), "sin señal a mitad de la canción, sigue igual", text (heard (rig.captured, 0.0, 2.0)));
+        rig.p.setNonRealtime (true);
+        rig.head.playing = false;
+        rig.run (0.1, 512);
+        pump (200);
+        check (rig.p.getSections().state == Sections::State::ready, "exportando sin señal, valen las últimas");
+        rig.p.setNonRealtime (false);
+        pump (200);
+        check (rig.p.getSections().state == Sections::State::noDevice, "parada y sin señal, vuelve a la normal y lo dice");
+    }
+}
 }
 
 int main (int argc, char* argv[])
 {
     juce::ScopedJuceInitialiser_GUI gui;
-    if (argc > 1 && juce::String (argv[1]) == "live")      // solo el kick de Live
+    if (argc > 1 && (juce::String (argv[1]) == "live" || juce::String (argv[1]) == "secciones"))      // solo esa parte
     {
-        testLiveKick();
+        if (juce::String (argv[1]) == "live")
+            testLiveKick();
+        else
+            testSections();
         std::printf (failures == 0 ? "\nTODO CORRECTO (0 fallos)\n" : "\nFALLOS: %d\n", failures);
         return failures == 0 ? 0 : 1;
     }
@@ -830,6 +1134,7 @@ int main (int argc, char* argv[])
     testFactoryPresets();
     testInstances();
     testLiveKick();
+    testSections();
 
     std::printf (failures == 0 ? "\nTODO CORRECTO (0 fallos)\n" : "\nFALLOS: %d\n", failures);
     return failures == 0 ? 0 : 1;

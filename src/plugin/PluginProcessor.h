@@ -6,6 +6,7 @@
 #include "Presets.h"
 #include "FactoryPresets.h"
 #include "ScopeData.h"
+#include "Sections.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -113,6 +114,7 @@ public:
     int uiWidth = 0;
     int selectedStage = 0;
     bool scopeView = false;
+    bool sectionsView = false;         // tapa a las otras dos vistas del visor
     juce::String presetName;
 
     /** El tour de bienvenida es de la instancia: se abre solo la primera vez que se abre la ventana de una
@@ -126,6 +128,20 @@ public:
     LiveKick liveKickStatus() const;
     juce::String liveKickTrack() const;
     std::shared_ptr<masterlink::Receiver> link = masterlink::Receiver::shared();
+
+    /** Cantidad de sidechain por sección de la canción (localizadores y escenas que cuenta MASTER LINK). Se guarda con el proyecto, no con los
+        presets ni con A/B. Todo en el hilo de mensajes. */
+    struct SectionsReport
+    {
+        bool on = false;
+        Sections::State state = Sections::State::noDevice;
+        std::vector<Sections::Row> rows;
+    };
+    SectionsReport getSections();
+    void setSectionsOn (bool shouldBeOn);
+    void setSectionAmount (const SectionId& id, float amount, bool finished);
+    void resetSectionAmounts();
+    void sectionsEdited();             // avisa al DAW de que el proyecto ha cambiado
 
     /** Aviso a la interfaz de que el estado ha cambiado entero (preset, A/B, carga de proyecto). */
     std::function<void()> onStateReplaced;
@@ -217,6 +233,17 @@ private:
     std::array<ape::NoteEvent, maxNotesPerBlock> noteEvents;
     /** Los golpes de Live que caen en este bloque, como notas. Se conocen de antemano: el ducking empieza 3 ms antes de cada uno. */
     int collectLiveKicks (const ape::TransportInfo&, double loopEnd, int numSamples) noexcept;
+    // Secciones: el modelo, con su cerrojo (mensajes y carga de estado), y la tabla que copia el audio.
+    juce::CriticalSection sectionsLock;
+    Sections sections;
+    void sectionsTick();
+    void publishSections();            // con sectionsLock tomado
+    juce::SpinLock sectionTableLock;
+    ape::SectionTable sectionTable, audioSectionTable;
+    std::atomic<int> sectionTableVersion { 0 };
+    int audioSectionVersion = 0;
+    std::atomic<bool> hostPlaying { false };
+    std::atomic<double> songPosition { -1.0e9 };             // dónde está la canción; con ella parada no avanza (`playPosition` sí)
     double kicksScannedTo = 0.0, kicksExpected = 0.0;       // en pulsos de la canción
     bool kicksRunning = false;
     int reportedLatency = 0;           // la que usa el hilo de audio; al DAW se le declara desde el hilo de mensajes

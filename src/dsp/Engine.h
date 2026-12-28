@@ -21,6 +21,7 @@
 #include "ringmod/RingMod.h"
 #include "spectral/Spectra.h"
 #include "stereo/Stereo.h"
+#include "sync/SectionDepth.h"
 #include "sync/SyncClock.h"
 
 #include <array>
@@ -49,6 +50,8 @@ struct EngineParams
 {
     std::array<StageParams, numStages> stages;
     TriggerMode mode = TriggerMode::sync;
+
+    SectionInput sections;         // cantidad de sidechain según la sección de la canción
 
     // MIDI
     float velocityDepth = 0.0f;    // 0..1: cuánto reduce la profundidad una nota floja
@@ -131,6 +134,7 @@ public:
         heldKick = heldOut = heldTrue = 0.0f;
         for (auto& stage : stages)
             stage.prepare (sampleRate);
+        sectionDepth.prepare (sampleRate);
 
         const int maxDelay = (int) std::ceil ((maxLookaheadMs + Adaptive::maxLookaheadMs) * 0.001 * sampleRate) + 2;
         sidechainDelay.prepare (maxDelay);
@@ -252,6 +256,10 @@ public:
         float kickPeak = 0.0f, blockPeak = 0.0f, blockTruePeak = 0.0f;
         stereo.setParams (params.stereo);
         int nextNote = 0;
+        const bool moving = transport.playing && transport.hasPpq;
+        sectionDepth.beginBlock (params.sections);
+        auto spectraParams = params.spectra;
+        auto ringParams = params.ringMod;
 
         for (int i = 0; i < numSamples; ++i)
         {
@@ -311,12 +319,17 @@ public:
                 pending[(size_t) p] = pending[(size_t) --pendingCount];
             }
 
+            // --- Cuánto sidechain pide la sección que sale ahora: escala las etapas y las cantidades de Spectra y RingMod
+            const float depth = sectionDepth.process (moving ? clock.ppqAt (i - totalDelay) : transport.hasPpq ? transport.ppq : -1.0e9, cyclesPerSamplePerBeat, moving);
+            spectraParams.amount = params.spectra.amount * depth;
+            ringParams.amount = params.ringMod.amount * depth;
+
             // --- Ganancia de cada etapa
             float gains[numStages];
             for (int s = 0; s < numStages; ++s)
             {
                 const auto& sp = params.stages[(size_t) s];
-                const float mix = sp.on ? sp.mix : 0.0f;
+                const float mix = sp.on ? sp.mix * depth : 0.0f;
                 const auto& table = sp.shape >= customShapeIndex ? customTables[(size_t) s]
                                                                  : factoryTables[(size_t) std::max (0, sp.shape)];
                 gains[s] = params.mode == TriggerMode::sync
@@ -349,7 +362,7 @@ public:
                 {
                     // Ganancia futura de la etapa 1 (la que manda en el bajo): conocida de antemano porque la forma es determinista.
                     const auto& sp = params.stages[0];
-                    const float mix = sp.on ? sp.mix : 0.0f;
+                    const float mix = sp.on ? sp.mix * depth : 0.0f;
                     const auto& table = sp.shape >= customShapeIndex ? customTables[0] : factoryTables[(size_t) std::max (0, sp.shape)];
                     const auto gainAhead = [&] (int ahead) -> float
                     {
@@ -407,9 +420,9 @@ public:
             // --- Sidechain alineado con la salida, para Spectra, RingMod y el medidor
             const float alignedKick = totalDelay > 0 ? sidechainDelay.process (kick, totalDelay) : kick;
             if (spectraOn)
-                spectra.analyse (alignedKick, params.spectra);
+                spectra.analyse (alignedKick, spectraParams);
             else if (ringModOn)
-                ringMod.setModulator (alignedKick, params.ringMod);
+                ringMod.setModulator (alignedKick, ringParams);
 
             float dry[maxChannels] = {}, ducked[maxChannels] = {}, unducked[maxChannels] = {};
             for (int c = 0; c < numChannels; ++c)
@@ -566,6 +579,7 @@ private:
     bool adaptiveWasOn = false;
 
     std::array<StageEngine, numStages> stages;
+    SectionDepth sectionDepth;
     std::array<ShapeTable, factory::count> factoryTables;
     std::array<ShapeTable, numStages> customTables;
     std::array<TableMailbox, numStages> mailboxes;

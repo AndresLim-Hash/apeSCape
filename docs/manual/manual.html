@@ -27,7 +27,7 @@
 <body>
 
 <h1>ape<span>SC</span>ape</h1>
-<p class="sub">Sidechain multietapa · Blackpanda · Manual de usuario · versión 0.10.0 (beta)</p>
+<p class="sub">Sidechain multietapa · Blackpanda · Manual de usuario · versión 0.11.0 (beta)</p>
 
 <div class="note"><b>Versión beta.</b> El plugin está probado con baterías automáticas, en Reaper y con el validador de
 Steinberg, pero todavía no se ha afinado de oído con material real ni se ha probado en todos los DAW. Las limitaciones
@@ -47,6 +47,7 @@ conocidas están al final de este manual.</div>
   <li>True Multiband</li>
   <li>Salida</li>
   <li>Scope</li>
+  <li>Secciones: cantidad por parte de la canción</li>
   <li>Presets</li>
   <li>Latencia</li>
   <li>Limitaciones conocidas</li>
@@ -61,6 +62,7 @@ ducking solo en las frecuencias que ocupa el kick y procesado por bandas.</p>
 <ul>
   <li>Tres formas de disparo: al tempo del proyecto (<b>Sync</b>), por notas (<b>MIDI</b>) o siguiendo el kick real (<b>Audio</b>).</li>
   <li>En Ableton Live, <b>Kick de Live</b>: sigue tu pista de bombo sin enviarle nada, con el dispositivo MASTER LINK incluido.</li>
+  <li>También en Live, <b>Secciones</b>: más sidechain en el estribillo y menos en la estrofa, sin dibujar automatización.</li>
   <li>12 formas de fábrica y una personalizada por etapa, editable punto a punto.</li>
   <li><b>True Multiband</b>: graves, medios y agudos con su propia etapa.</li>
   <li><b>Alineación</b> de fase manual o automática, y tres modos de interacción: <b>Adaptive</b>, <b>Spectra</b> y <b>RingMod</b>.</li>
@@ -69,7 +71,7 @@ ducking solo en las frecuencias que ocupa el kick y procesado por bandas.</p>
 </ul>
 
 <h2>2. Instalación</h2>
-<p><b>Windows 10 o posterior, 64 bits.</b> Ejecuta <code>apeSCape-Setup-0.10.0.exe</code> y acepta el permiso de
+<p><b>Windows 10 o posterior, 64 bits.</b> Ejecuta <code>apeSCape-Setup-0.11.0.exe</code> y acepta el permiso de
 administrador. El instalador copia:</p>
 <table>
   <tr><th>Qué</th><th>Dónde</th></tr>
@@ -105,7 +107,7 @@ entrada de sidechain o «entrada auxiliar» del plugin.</div>
 <table>
   <tr><th>Zona</th><th>Qué hay</th></tr>
   <tr><td>Cabecera</td><td>Lista de presets, Guardar, menú de presets (···), A / B / A→B, latencia actual y medidores de kick y de salida. Un clic en un medidor pone a cero su máximo.</td></tr>
-  <tr><td>Panel grande</td><td><b>Envolvente</b>: la forma de la etapa elegida, con el kick y la salida del último ciclo de fondo. <b>Scope</b>: la salida y el kick a lo largo del tiempo.</td></tr>
+  <tr><td>Panel grande</td><td><b>Envolvente</b>: la forma de la etapa elegida, con el kick y la salida del último ciclo de fondo. <b>Scope</b>: la salida y el kick a lo largo del tiempo. <b>Secciones</b>: la cantidad de sidechain de cada parte de la canción.</td></tr>
   <tr><td>Etapas</td><td>Las cuatro etapas y los controles de la elegida.</td></tr>
   <tr><td>Formas</td><td>Las 12 formas de fábrica, la Personalizada y tu biblioteca de formas.</td></tr>
   <tr><td>Disparo</td><td>Sync, MIDI o Audio, con sus controles.</td></tr>
@@ -122,7 +124,7 @@ del plugin alrededor.</p>
 
 <h3>Ayuda dentro del plugin</h3>
 <ul>
-  <li><b>Tour.</b> La primera vez que abres la ventana de una instancia nueva aparece un recorrido de 13 pasos por toda la
+  <li><b>Tour.</b> La primera vez que abres la ventana de una instancia nueva aparece un recorrido de 14 pasos por toda la
   ventana. Cada paso oscurece el resto y resalta la zona de la que habla; el control resaltado sigue funcionando, así que
   puedes probarlo sin cerrar el tour. Se avanza con <b>Siguiente</b>/<b>Anterior</b> o las flechas, y se cierra con
   <b>Cerrar</b> o Esc. No cambia ningún ajuste.</li>
@@ -366,7 +368,28 @@ pico real, deja un margen de 1 dB o usa después un limitador de pico real.</div
   <li><b>− / +</b>: zoom vertical, de 0,25x a 32x.</li>
 </ul>
 
-<h2>13. Presets</h2>
+<h2>13. Secciones: cantidad por parte de la canción</h2>
+<p>Da a cada sección de tu canción su cantidad de sidechain: más en el estribillo y menos en la estrofa, sin dibujar
+automatización. Necesita Ableton Live con <b>MASTER LINK</b> en una pista MIDI (ver «Kick de Live, con MASTER LINK»).</p>
+<img src="../capturas/8_secciones.png" alt="Vista Secciones, con una columna por sección">
+<ol>
+  <li>En Live, crea <b>localizadores</b> en Arrangement o pon nombre a las <b>escenas</b> de Session.</li>
+  <li>En apeSCape, ajusta las etapas a gusto de la parte que más sidechain lleve.</li>
+  <li>Abre <b>SECCIONES</b> y enciende <b>Por sección</b>.</li>
+  <li>Arrastra hacia abajo las secciones que quieras más suaves. Con Mayús, más fino; doble clic vuelve al 100 %.</li>
+</ol>
+<table>
+  <tr><th>Detalle</th><th>Qué pasa</th></tr>
+  <tr><td>La cantidad</td><td>100 % es lo que marcan tus etapas y 0 %, sin sidechain. Escala las cuatro etapas y la Cantidad de Spectra y de RingMod; la fase, el nivel y la mezcla no cambian.</td></tr>
+  <tr><td>El cambio</td><td>Se funde en 20 ms justo antes de la sección: el primer kick ya lleva la cantidad nueva. No añade latencia.</td></tr>
+  <tr><td>Session y Arrangement</td><td>Si suena una escena, manda la escena; si no, los localizadores. Antes del primer localizador, 100 %.</td></tr>
+  <tr><td>Nombres iguales</td><td>Comparten cantidad: basta con ajustar «Estribillo» una vez.</td></tr>
+  <tr><td>Cambiar un nombre</td><td>La sección conserva su cantidad, si apeSCape y MASTER LINK están cargados. Si el nombre nuevo ya era de otra, toma la de esa.</td></tr>
+  <tr><td>Guardar</td><td>Las cantidades van con el proyecto, no con los presets ni con A/B.</td></tr>
+  <tr><td>Sin MASTER LINK</td><td>Todo suena con la cantidad normal. Si la señal se pierde con la canción sonando, no cambia nada hasta que pares.</td></tr>
+</table>
+
+<h2>14. Presets</h2>
 <p>La lista de la cabecera tiene tres partes: <b>INIT</b> (valores de inicio), <b>De fábrica</b> (53 presets, por
 categorías) y <b>Tus presets</b>.</p>
 <table>
@@ -387,7 +410,7 @@ proyectos y formatos, y se pueden copiar a otro ordenador.</p>
 <p><b>A</b> y <b>B</b> son dos memorias para comparar dos ajustes; <b>A→B</b> copia la actual en la otra. La comparación
 no iguala el volumen entre las dos.</p>
 
-<h2>14. Latencia</h2>
+<h2>15. Latencia</h2>
 <p>apeSCape declara su latencia al DAW, que la compensa. La cifra actual se ve en la cabecera.</p>
 <table>
   <tr><th>Qué está activo</th><th>Latencia</th></tr>
@@ -400,10 +423,10 @@ no iguala el volumen entre las dos.</p>
 <p>Para tocar en directo, usa los modos sin latencia. El bypass del DAW mantiene la misma latencia, así que activar y
 desactivar el plugin no mueve la pista en el tiempo.</p>
 
-<h2>15. Limitaciones conocidas</h2>
+<h2>16. Limitaciones conocidas</h2>
 <ul>
   <li><b>Sin afinar de oído.</b> Ni los valores de inicio ni los presets se han ajustado todavía con material real.</li>
-  <li><b>DAW probados:</b> solo Reaper 7 en Windows. Ableton Live, FL Studio y Studio One están sin probar. Pro Tools no es compatible (necesita AAX).</li>
+  <li><b>DAW probados:</b> Reaper 7 y, con el VST3, Ableton Live 12, en Windows. En Live se han probado Adaptive con Phase lock y Aprender, y Secciones; no todas las funciones. FL Studio y Studio One están sin probar. Pro Tools no es compatible (necesita AAX).</li>
   <li><b>CLAP en Reaper:</b> si cambias un ajuste que modifica la latencia mientras Reaper tiene el audio cerrado (por ejemplo, con la ventana en segundo plano) y renderizas justo después, el primer render puede empezar con el ducking fuera de sitio. El segundo sale bien. Con el VST3 no ocurre.</li>
   <li><b>Detector:</b> un golpe que cae encima de la cola del anterior puede detectarse hasta unos 4,6 ms tarde.</li>
   <li><b>Adaptive</b> con menos de 100 ms de anticipación puede corregir mal si kick y bajo no comparten frecuencias.</li>
@@ -414,7 +437,7 @@ desactivar el plugin no mueve la pista en el tiempo.</p>
   <li>Sin versión para macOS todavía.</li>
 </ul>
 
-<h2>16. Datos técnicos</h2>
+<h2>17. Datos técnicos</h2>
 <table>
   <tr><th>Formatos</th><td>VST3 y CLAP, 64 bits</td></tr>
   <tr><th>Sistema</th><td>Windows 10 o posterior</td></tr>

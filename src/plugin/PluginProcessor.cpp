@@ -239,6 +239,74 @@ void ApeScapeProcessor::timerCallback()
     declareLatency();           // el aviso al DAW sale siempre del hilo de mensajes, nunca del de audio
     autoAlignTick();
     learnTick();
+    sectionsTick();
+}
+
+// --- Cantidad por sección ---------------------------------------------------------------------------------------------
+void ApeScapeProcessor::sectionsTick()
+{
+    const juce::ScopedLock guard (sectionsLock);
+    if (! sections.on && ! sectionsView && ! sections.hasAmounts())
+        return;
+    const bool playing = hostPlaying.load (std::memory_order_relaxed);
+    sections.update (link->info(), link->alive(), songPosition.load (std::memory_order_relaxed), playing, ! playing && ! isNonRealtime(),
+                     juce::Time::getMillisecondCounterHiRes());
+    publishSections();
+}
+
+void ApeScapeProcessor::publishSections()
+{
+    ape::SectionTable table;
+    sections.fill (table);
+    if (table == sectionTable)          // solo la escribe quien tiene sectionsLock: leerla aquí es seguro
+        return;
+    const juce::SpinLock::ScopedLockType guard (sectionTableLock);
+    sectionTable = table;
+    sectionTableVersion.fetch_add (1, std::memory_order_release);
+}
+
+ApeScapeProcessor::SectionsReport ApeScapeProcessor::getSections()
+{
+    const juce::ScopedLock guard (sectionsLock);
+    return { sections.on, sections.getState(), sections.rows() };
+}
+
+void ApeScapeProcessor::setSectionsOn (bool shouldBeOn)
+{
+    {
+        const juce::ScopedLock guard (sectionsLock);
+        if (sections.on == shouldBeOn)
+            return;
+        sections.on = shouldBeOn;
+        publishSections();
+    }
+    sectionsEdited();
+}
+
+void ApeScapeProcessor::setSectionAmount (const SectionId& id, float amount, bool finished)
+{
+    {
+        const juce::ScopedLock guard (sectionsLock);
+        sections.setAmount (id, amount);
+        publishSections();
+    }
+    if (finished)
+        sectionsEdited();
+}
+
+void ApeScapeProcessor::resetSectionAmounts()
+{
+    {
+        const juce::ScopedLock guard (sectionsLock);
+        sections.resetAmounts();
+        publishSections();
+    }
+    sectionsEdited();
+}
+
+void ApeScapeProcessor::sectionsEdited()
+{
+    updateHostDisplay (juce::AudioProcessor::ChangeDetails().withNonParameterStateChanged (true));
 }
 
 // --- Aprender ---------------------------------------------------------------------------------------------------------
@@ -864,7 +932,7 @@ void ApeScapeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     midi.clear();
 
     ape::TransportInfo transport;
-    double loopEnd = 0.0;
+    double loopStart = 0.0, loopEnd = 0.0;
     if (auto* head = getPlayHead())
         if (const auto position = head->getPosition())
         {
@@ -880,7 +948,10 @@ void ApeScapeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
             transport.playing = position->getIsPlaying();
             if (position->getIsLooping())
                 if (const auto loop = position->getLoopPoints())
+                {
+                    loopStart = loop->ppqStart;
                     loopEnd = loop->ppqEnd;
+                }
             if (const auto signature = position->getTimeSignature())
             {
                 timeSigNumerator.store (signature->numerator, std::memory_order_relaxed);
@@ -888,6 +959,17 @@ void ApeScapeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
             }
         }
     transport.bpm = lastBpm;
+    hostPlaying.store (transport.playing, std::memory_order_relaxed);
+    if (const int version = sectionTableVersion.load (std::memory_order_acquire); version != audioSectionVersion)
+    {
+        const juce::SpinLock::ScopedTryLockType guard (sectionTableLock);
+        if (guard.isLocked())               // si se está escribiendo, en el bloque siguiente
+        {
+            audioSectionTable = sectionTable;
+            audioSectionVersion = version;
+        }
+    }
+    params.sections = { &audioSectionTable, loopStart, loopEnd };
     if (params.mode == ape::TriggerMode::midi && kickLive->load (std::memory_order_relaxed) > 0.5f && link->alive())
     {
         numNotes = collectLiveKicks (transport, loopEnd, buffer.getNumSamples());
@@ -962,6 +1044,7 @@ void ApeScapeProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
     scope.waveIndex.store (waveWrite, std::memory_order_relaxed);
     freePpq = startPpq + ppqPerSample * numSamples;
     scope.playPosition.store (freePpq, std::memory_order_relaxed);
+    songPosition.store (transport.playing ? freePpq : transport.hasPpq ? transport.ppq : -1.0e9, std::memory_order_relaxed);
     scope.bpm.store (transport.bpm, std::memory_order_relaxed);
 
     // El audio solo anota la latencia que usa; declararla al DAW es cosa del temporizador (hilo de mensajes).
@@ -1148,6 +1231,12 @@ void ApeScapeProcessor::getStateInformation (juce::MemoryBlock& destData)
     state.setProperty ("uiWidth", uiWidth, nullptr);
     state.setProperty ("selectedStage", selectedStage, nullptr);
     state.setProperty ("scopeView", scopeView, nullptr);
+    state.setProperty ("sectionsView", sectionsView, nullptr);
+    {
+        const juce::ScopedLock guard (sectionsLock);
+        if (sections.on || sections.hasAmounts())
+            state.setProperty ("sections", sections.toString(), nullptr);        // del proyecto, como lo aprendido
+    }
     state.setProperty ("tourShown", tourShown.load(), nullptr);
     if (learned->count > 0)
         state.setProperty ("learned", learnedToString (*learned), nullptr);      // del proyecto: no va en presets ni en A/B
@@ -1165,6 +1254,12 @@ void ApeScapeProcessor::setStateInformation (const void* data, int sizeInBytes)
     uiWidth = state.getProperty ("uiWidth", 0);
     selectedStage = juce::jlimit (0, ape::numStages - 1, (int) state.getProperty ("selectedStage", 0));
     scopeView = state.getProperty ("scopeView", false);
+    sectionsView = state.getProperty ("sectionsView", false);
+    {
+        const juce::ScopedLock guard (sectionsLock);
+        sections.fromString (state.getProperty ("sections").toString());
+        publishSections();
+    }
     tourShown = (bool) state.getProperty ("tourShown", true);     // sin la propiedad: proyecto de antes de la ayuda
     if (! learnedFromString (state.getProperty ("learned").toString(), *learned))
         *learned = {};
@@ -1174,6 +1269,7 @@ void ApeScapeProcessor::setStateInformation (const void* data, int sizeInBytes)
     learnDetail = {};
     auto copy = state.createCopy();
     copy.removeProperty ("learned", nullptr);
+    copy.removeProperty ("sections", nullptr);
     applyState (copy);
 }
 

@@ -4,6 +4,7 @@
 
 #include "Views.h"
 #include "Guide.h"
+#include "SectionsView.h"
 
 class ApeScapeEditor final : public juce::AudioProcessorEditor,
                              private juce::Timer
@@ -123,6 +124,9 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
 
     ui::EnvelopeEditor* envelope = nullptr;
+    ui::SectionsView* sectionsPanel = nullptr;
+    juce::TextButton* sectionsOn = nullptr;
+    juce::Label* sectionsHint = nullptr;
     ui::CrossoverView* crossover = nullptr;
     ui::MeterBar* kickMeter = nullptr;
     ui::MeterBar* outMeter = nullptr;
@@ -137,12 +141,12 @@ private:
     juce::Label* liveLabel = nullptr;
     juce::Label* latencyLabel = nullptr;
     juce::TextButton* abButtons[2] = {};
-    juce::TextButton* viewButtons[2] = {};
+    juce::TextButton* viewButtons[3] = {};
     juce::TextButton* undoButton = nullptr;
     juce::TextButton* redoButton = nullptr;
 
     // Controles que solo se ven en un modo: [grupo] -> componentes.
-    enum Group { envelopeTools, scopeTools, audioTrigger, midiTrigger, syncTrigger, adaptiveGroup, spectraGroup, ringGroup, limiterGroup, softGroup, clipGroup,
+    enum Group { envelopeTools, scopeTools, sectionTools, plotViews, audioTrigger, midiTrigger, syncTrigger, adaptiveGroup, spectraGroup, ringGroup, limiterGroup, softGroup, clipGroup,
                  interactionOff, ceilingOn, numGroups };
     std::array<std::vector<juce::Component*>, numGroups> groups;
     int lastStage = -1, tick = 0;

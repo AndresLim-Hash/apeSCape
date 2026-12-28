@@ -216,7 +216,7 @@ int main (int argc, char* argv[])
     if (! guide.isRunning())
         ape.startTour();
     check (processor.tourShown, "abrir el tour lo marca como visto en la instancia");
-    check (guide.stepCount() == 13, "el tour tiene 13 pasos", juce::String (guide.stepCount()));
+    check (guide.stepCount() == 14, "el tour tiene 14 pasos", juce::String (guide.stepCount()));
     guide.showStep (1);
     snapshot (*editor, folder, "0_tour");
     const auto tourProblems = walkGuide (ape, "tour");
@@ -297,6 +297,7 @@ int main (int argc, char* argv[])
                 set (processor, "interaction", (float) interaction);
                 set (processor, "ceil_mode", (float) ((mode + interaction) % 4));
                 processor.scopeView = interaction == 3;
+                processor.sectionsView = interaction == 1;
                 processor.selectedStage = (mode + interaction) % 4;
                 wait (80);
                 all ("disparo " + juce::String (mode) + ", interacción " + juce::String (interaction) + ", ceiling " + juce::String ((mode + interaction) % 4)
@@ -307,7 +308,7 @@ int main (int argc, char* argv[])
 
         set (processor, "trigger_mode", 2.0f);
         set (processor, "interaction", 2.0f);
-        processor.scopeView = false;
+        processor.scopeView = processor.sectionsView = false;
         processor.selectedStage = 0;
         wait (80);
         ape.startSectionGuide (ApeScapeEditor::secTrigger);
@@ -511,6 +512,93 @@ int main (int argc, char* argv[])
         set (processor, "midi_live", 0.0f);
         wait (150);
         check (hold->isEnabled(), "al apagarlo, Mantener nota vuelve");
+    }
+
+    // 8. Secciones con un MASTER LINK simulado.
+    {
+        const auto send = [&] (int kind, int revision, const std::vector<std::pair<float, juce::String>>& items)
+        {
+            std::string m, types = ",iiiiii", data;
+            const auto add = [] (std::string& to, const std::string& t) { to += t; to.append (4 - t.size() % 4, '\0'); };
+            const auto four = [&data] (juce::uint32 v) { for (int shift = 24; shift >= 0; shift -= 8) data += (char) ((v >> shift) & 255); };
+            for (const int v : { 1, 77, revision, kind, (int) items.size(), 0 })
+                four ((juce::uint32) v);
+            for (const auto& [beat, name] : items)
+            {
+                juce::uint32 bits;
+                std::memcpy (&bits, &beat, 4);
+                four (bits);
+                add (data, name.toStdString());
+                types += "fs";
+            }
+            add (m, "/ml/sections");
+            add (m, types);
+            m += data;
+            return processor.link->handle (m.data(), m.size());
+        };
+        std::function<juce::Component* (juce::Component&, const juce::String&)> find = [&] (juce::Component& c, const juce::String& id) -> juce::Component*
+        {
+            for (auto* child : c.getChildren())
+                if (child->getComponentID() == id)
+                    return child;
+                else if (auto* deeper = find (*child, id))
+                    return deeper;
+            return nullptr;
+        };
+        send (0, 900, {});
+        dynamic_cast<juce::Button*> (find (*editor, "view-sections"))->triggerClick();
+        wait (200);
+        snapshot (*editor, folder, "8_secciones_vacia");
+        const auto u = [] (const char* t) { return juce::String::fromUTF8 (t); };
+        const auto now = (float) processor.scope.playPosition.load();
+        send (0, 901, { { 0.0f, "Intro" }, { 4.0f, "Estrofa" }, { std::floor (now) - 1.0f, "Estribillo" }, { now + 32.0f, "Estrofa" }, { now + 64.0f, "Puente" }, { now + 96.0f, "Estribillo" }, { now + 128.0f, "Final" } });
+        dynamic_cast<juce::Button*> (find (*editor, "sections-on"))->triggerClick();
+        wait (200);
+        auto* panel = dynamic_cast<ui::SectionsView*> (find (*editor, "sections"));
+        check (panel != nullptr && panel->isVisible() && panel->numColumns() == 5 && processor.getSections().on, "Secciones: una columna por nombre", juce::String (panel->numColumns()));
+
+        // Arrastrar la segunda columna hacia abajo, como con el ratón, y doble clic.
+        juce::StringArray missing;
+        const auto column = panel->getWidth() * 3 / 10;
+        auto* target = panel->getComponentAt (column, 60);
+        const auto amount = [&] (const char* name) { for (const auto& r : processor.getSections().rows) if (r.id.name == name) return r.amount; return -1.0f; };
+        const auto mouse = [&] (float x, float y, float downY, int clicks)
+        {
+            const auto t = juce::Time::getCurrentTime();
+            return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), { x, y }, juce::ModifierKeys::leftButtonModifier, juce::MouseInputSource::defaultPressure,
+                                     0.0f, 0.0f, 0.0f, 0.0f, target, target, t, { x, downY }, t, clicks, y != downY);
+        };
+        const auto x = (float) target->getLocalPoint (panel, juce::Point<int> (column, 60)).x;
+        target->mouseDown (mouse (x, 60.0f, 60.0f, 1));
+        target->mouseDrag (mouse (x, 160.0f, 60.0f, 1));
+        target->mouseUp (mouse (x, 160.0f, 60.0f, 1));
+        const float dragged = amount ("Estrofa");
+        check (dragged > 0.2f && dragged < 0.7f && amount ("Estribillo") == 1.0f, "Secciones: arrastrar abajo baja solo esa", juce::String (dragged, 2));
+        target->mouseDoubleClick (mouse (x, 60.0f, 60.0f, 2));
+        check (amount ("Estrofa") == 1.0f, "Secciones: doble clic vuelve al 100 %");
+        processor.setSectionAmount ({ "Intro", false, -1 }, 0.3f, true);
+        processor.setSectionAmount ({ "Estrofa", false, -1 }, 0.55f, true);
+        processor.setSectionAmount ({ "Puente", false, -1 }, 0.0f, true);
+        processor.setSectionAmount ({ "Final", false, -1 }, 0.8f, true);
+        wait (150);
+        listUntipped (*editor, *editor, missing, &guide);
+        check (missing.isEmpty(), "Secciones: todo tiene explicación", missing.joinIntoString (", "));
+        snapshot (*editor, folder, "8_secciones");
+        dynamic_cast<juce::Button*> (find (*editor, "view-envelope"))->triggerClick();
+        wait (150);
+        check (! panel->isVisible() && find (*editor, "envelope")->isVisible(), "ENVOLVENTE vuelve a su vista");
+        snapshot (*editor, folder, "8_secciones_desde_envolvente");
+        dynamic_cast<juce::Button*> (find (*editor, "view-sections"))->triggerClick();
+        std::vector<std::pair<float, juce::String>> many;
+        for (int i = 0; i < 24; ++i)
+            many.push_back ({ (float) (i * 16), u ("Sección larga ") + juce::String (i + 1) });
+        send (0, 902, many);
+        wait (200);
+        snapshot (*editor, folder, "8_secciones_24");
+        processor.setSectionsOn (false);
+        processor.resetSectionAmounts();
+        processor.sectionsView = false;
+        wait (100);
     }
 
     // 6. Adaptive con Aprender grabando.
