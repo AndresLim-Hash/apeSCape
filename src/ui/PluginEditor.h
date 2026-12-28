@@ -16,6 +16,8 @@ public:
     void resized() override;
 
     static constexpr int baseWidth = 1200, baseHeight = 780;
+    /** Ancho más parecido al pedido con el que la ventana cabe entera (con su barra de título) en esa zona de pantalla. */
+    static int widthThatFits (int wantedWidth, juce::Rectangle<int> screenArea);
     static constexpr int factoryIdBase = 10000;    // identificadores de los presets de fábrica en la lista
 
     // --- Ayuda: un tour de toda la ventana y una guía por sección (el "?" junto a cada título).
@@ -49,6 +51,22 @@ private:
     private:
         ApeScapeEditor& editor;
         int stage;
+    };
+
+    /** La proporción fija solo se impone al arrastrar la esquina. Si es el host quien da el tamaño (una pantalla más baja que
+        la ventana, maximizada, acoplada), se acepta el hueco entero: encogerse dentro de él dejaría a la vista el fondo negro
+        del envoltorio. El host sigue viendo la proporción (getFixedAspectRatio) para sus propios arrastres. */
+    struct WindowLimits : juce::ComponentBoundsConstrainer
+    {
+        void resizeStart() override { dragging = true; }
+        void resizeEnd() override   { dragging = false; }
+        void checkBounds (juce::Rectangle<int>& bounds, const juce::Rectangle<int>& old, const juce::Rectangle<int>& limits,
+                          bool top, bool left, bool bottom, bool right) override
+        {
+            if (dragging)
+                ComponentBoundsConstrainer::checkBounds (bounds, old, limits, top, left, bottom, right);
+        }
+        bool dragging = false;
     };
 
     template <typename T, typename... Args>
@@ -99,6 +117,7 @@ private:
     ApeScapeProcessor& proc;
     ApeLook look;
     Canvas canvas;
+    WindowLimits windowLimits;
     juce::TooltipWindow tooltips { this, 600 };
     std::vector<std::unique_ptr<juce::Component>> owned, stageControls;
     std::unique_ptr<juce::FileChooser> chooser;

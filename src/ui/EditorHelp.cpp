@@ -239,7 +239,7 @@ std::vector<Guide::Step> ApeScapeEditor::sectionSteps (int section)
                                   "con los favoritos (★) arriba. Un preset guarda todo el plugin: etapas, formas, disparo, alineación, modos y salida."),
                    ids ({ "preset" }), {}, u8 ("los presets de fábrica parten siempre de INIT, así que no arrastran nada del sonido anterior.") });
             add ({ "Guardar y gestionar", u8 ("Guardar crea un preset con el estado actual. El botón ⋯ renombra, elimina, marca como favorito, importa y exporta "
-                                              "presets, abre su carpeta (Documentos\\Blackpanda\\apeSCape\\Presets) y cambia el tamaño de la ventana."),
+                                              "presets, abre su carpeta (Documentos\\Blackpanda\\apeSCape\\Presets) y cambia el tamaño de la ventana: un porcentaje, o «Ajustar a la pantalla» para el mayor que quepa."),
                    ids ({ "preset-save", "preset-menu" }) });
             add ({ u8 ("Comparación A/B"), u8 ("A y B son dos versiones completas del plugin. Al pulsar la otra, la actual queda guardada y se carga la otra. "
                                                "A→B copia la que oyes en la otra (la sobrescribe)."), ids ({ "ab-a", "ab-b", "ab-copy" }),

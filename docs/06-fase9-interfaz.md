@@ -28,6 +28,11 @@ proyectos y formatos.
 
 - Todo se dibuja en un lienzo fijo de 1200 × 780 que se escala entero: la ventana se redimensiona con proporción fija
   (de 600 × 390 a 3600 × 2340) y nada se deforma, tampoco con el escalado de pantalla del sistema. El tamaño se guarda en el proyecto.
+- **Barras negras a los lados (corregido el 2026-12-28).** En una pantalla 4K al 300 % (1280 × 720 puntos) la ventana de
+  1200 × 780 no cabe: Ableton recortaba el alto y dejaba el ancho, el editor se encogía dentro para guardar la proporción y se
+  veía el fondo negro del envoltorio VST3 de JUCE. En CLAP el lienzo escalaba solo por el ancho y se habría cortado por abajo.
+  Ahora la ventana se abre a un tamaño que cabe en la pantalla (`widthThatFits`), el editor ocupa siempre todo el hueco que da
+  el host y el lienzo va entero y centrado en él, con el fondo del plugin alrededor. `ApeUiSnapshot` lo comprueba con seis huecos.
 - El audio nunca espera a la interfaz: escribe picos por columna (indexados por posición musical, para que la imagen quede quieta)
   y las últimas muestras de la salida en memoria fija; la interfaz las lee 30 veces por segundo.
 - El espectro se calcula en el hilo de la interfaz (FFT de 8192 puntos).

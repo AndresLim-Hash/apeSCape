@@ -167,8 +167,41 @@ int main (int argc, char* argv[])
     auto& guide = ape.getGuide();
     editor->setVisible (true);
     editor->addToDesktop (0);
-    check (editor->getWidth() == ApeScapeEditor::baseWidth && editor->getHeight() == ApeScapeEditor::baseHeight, "tamaño inicial",
-           juce::String (editor->getWidth()) + " x " + juce::String (editor->getHeight()));
+    // El tamaño inicial es el normal, o el mayor que quepa entero en la pantalla.
+    {
+        const auto* display = juce::Desktop::getInstance().getDisplays().getPrimaryDisplay();
+        const auto screen = display != nullptr ? display->userBounds.toNearestInt() : juce::Rectangle<int>();
+        check (editor->getWidth() == ApeScapeEditor::widthThatFits (ApeScapeEditor::baseWidth, screen)
+                   && std::abs (editor->getHeight() * ApeScapeEditor::baseWidth - editor->getWidth() * ApeScapeEditor::baseHeight) <= ApeScapeEditor::baseWidth,
+               "tamaño inicial: cabe en la pantalla y con su proporción", juce::String (editor->getWidth()) + " x " + juce::String (editor->getHeight())
+                   + " en una pantalla de " + screen.toString());
+        using Area = juce::Rectangle<int>;
+        const auto fit = [] (int wanted, Area area) { return ApeScapeEditor::widthThatFits (wanted, area); };
+        check (fit (1200, { 0, 0, 1920, 1040 }) == 1200 && fit (1200, { 0, 0, 1280, 680 }) == 984 && fit (2400, { 0, 0, 1920, 1040 }) == 1538
+                   && fit (1200, { 0, 0, 640, 400 }) == 600 && fit (900, { 0, 0, 1280, 680 }) == 900 && fit (1200, {}) == 1200,
+               "tamaño que cabe: 1080p, 4K al 300 %, pantalla mínima y sin pantalla");
+    }
+
+    // El host impone un hueco con otra proporción (pantalla baja, maximizada, acoplada): el editor lo ocupa entero, sin fondo
+    // negro del envoltorio a la vista, y el panel queda completo, centrado y con el fondo del plugin alrededor.
+    for (const auto hole : { juce::Rectangle<int> (1200, 700), { 1280, 680 }, { 700, 900 }, { 1920, 1040 }, { 500, 300 }, { 1200, 780 } })
+    {
+        editor->setBoundsConstrained (hole);
+        const auto panel = editor->getLocalArea (&ape.getCanvas(), ape.getCanvas().getLocalBounds().toFloat());
+        const auto image = editor->createComponentSnapshot (editor->getLocalBounds(), true, 1.0f);
+        int black = 0;
+        for (int y = 0; y < image.getHeight(); ++y)
+            for (const int x : { 0, image.getWidth() - 1 })
+                black += image.getPixelAt (x, y).getBrightness() < 0.01f ? 1 : 0;
+        const auto size = juce::String (hole.getWidth()) + " x " + juce::String (hole.getHeight());
+        check (editor->getLocalBounds() == hole, "hueco del host " + size + ": la ventana lo ocupa entero", editor->getLocalBounds().toString());
+        check (hole.toFloat().expanded (1.0f).contains (panel) && std::abs (panel.getCentreX() - (float) hole.getWidth() * 0.5f) <= 1.0f
+                   && std::abs (panel.getCentreY() - (float) hole.getHeight() * 0.5f) <= 1.0f
+                   && (panel.getWidth() > (float) hole.getWidth() - 2.0f || panel.getHeight() > (float) hole.getHeight() - 2.0f) && black == 0,
+               "hueco del host " + size + ": panel entero, centrado y sin negro", panel.toString() + ", píxeles negros en los lados: " + juce::String (black));
+        if (hole.getHeight() == 700)
+            snapshot (*editor, folder, "hueco_1200x700");
+    }
 
     // 0. Ayuda. El tour se abre solo en la primera apertura de una instancia nueva.
     const auto valuesBefore = allValues (processor);

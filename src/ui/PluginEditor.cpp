@@ -10,6 +10,16 @@ using namespace layout;
 namespace
 {
 using R = juce::Rectangle<int>;
+
+/** Zona útil de la pantalla donde se está abriendo la ventana: la del ratón, porque el host aún no la ha colocado. */
+R screenArea()
+{
+    const auto& displays = juce::Desktop::getInstance().getDisplays();
+    auto* display = displays.getDisplayForPoint (juce::Desktop::getMousePosition().toFloat());
+    if (display == nullptr)
+        display = displays.getPrimaryDisplay();
+    return display != nullptr ? display->userBounds.toNearestInt() : R();
+}
 }
 
 //==============================================================================
@@ -109,10 +119,12 @@ ApeScapeEditor::ApeScapeEditor (ApeScapeProcessor& p) : juce::AudioProcessorEdit
         });
     };
 
-    const int width = proc.uiWidth > 0 ? proc.uiWidth : baseWidth;     // antes de fijar límites, que ya llaman a resized()
+    // Una ventana más alta que la pantalla la recorta el host, y solo a lo alto: se abre ya con un tamaño que quepa.
+    const int width = widthThatFits (proc.uiWidth > 0 ? proc.uiWidth : baseWidth, screenArea());   // antes de setConstrainer
+    windowLimits.setSizeLimits (baseWidth / 2, baseHeight / 2, baseWidth * 3, baseHeight * 3);
+    windowLimits.setFixedAspectRatio ((double) baseWidth / baseHeight);
+    setConstrainer (&windowLimits);
     setResizable (true, true);
-    getConstrainer()->setFixedAspectRatio ((double) baseWidth / baseHeight);
-    setResizeLimits (baseWidth / 2, baseHeight / 2, baseWidth * 3, baseHeight * 3);
     setSize (width, juce::roundToInt (width * (double) baseHeight / baseWidth));
 
     proc.requestTruePeak (true);
@@ -134,20 +146,44 @@ ApeScapeEditor::~ApeScapeEditor()
     proc.requestTruePeak (false);
     tooltips.setLookAndFeel (nullptr);
     setLookAndFeel (nullptr);
+    setConstrainer (nullptr);      // windowLimits se destruye antes que la clase base
 }
 
-void ApeScapeEditor::paint (juce::Graphics& g) { g.fillAll (Theme::bg); }
+// Lo que quede fuera del lienzo (si el hueco del host no tiene su proporción) continúa el fondo y la cabecera.
+void ApeScapeEditor::paint (juce::Graphics& g)
+{
+    g.fillAll (Theme::bg);
+    const auto area = getLocalArea (&canvas, canvas.getLocalBounds().toFloat());
+    const float top = area.getY(), unit = area.getWidth() / (float) baseWidth;
+    g.setGradientFill (juce::ColourGradient (Theme::panelTop, 0.0f, top, Theme::bg, 0.0f, top + 54.0f * unit, false));
+    g.fillRect (0.0f, 0.0f, (float) getWidth(), top + 54.0f * unit);
+    g.setColour (Theme::panelEdge);
+    g.fillRect (0.0f, top + 54.0f * unit, (float) getWidth(), unit);
+}
 
 void ApeScapeEditor::resized()
 {
-    canvas.setTransform (juce::AffineTransform::scale ((float) getWidth() / (float) baseWidth));
+    // El lienzo, entero y centrado, tan grande como quepa. Con la proporción de siempre ocupa la ventana completa.
+    const float scale = juce::jmin ((float) getWidth() / (float) baseWidth, (float) getHeight() / (float) baseHeight);
+    const auto margin = [scale] (int size, int base) { return (float) juce::jmax (0, juce::roundToInt (((float) size - (float) base * scale) * 0.5f)); };
     canvas.setTopLeftPosition (0, 0);
-    proc.uiWidth = getWidth();
+    canvas.setTransform (juce::AffineTransform::scale (scale).translated (margin (getWidth(), baseWidth), margin (getHeight(), baseHeight)));
+    proc.uiWidth = juce::roundToInt ((float) baseWidth * scale);
+}
+
+int ApeScapeEditor::widthThatFits (int wanted, juce::Rectangle<int> screen)
+{
+    if (screen.isEmpty())
+        return wanted;
+    constexpr int titleBar = 40;       // la barra de título y los bordes que añade el host
+    const int widest = juce::jmin (screen.getWidth(), (screen.getHeight() - titleBar) * baseWidth / baseHeight);
+    return juce::jmax (baseWidth / 2, juce::jmin (wanted, widest));
 }
 
 void ApeScapeEditor::setScale (float scale)
 {
-    setSize (juce::roundToInt (baseWidth * scale), juce::roundToInt (baseHeight * scale));
+    const int width = widthThatFits (juce::roundToInt ((float) baseWidth * scale), screenArea());
+    setSize (width, juce::roundToInt (width * (double) baseHeight / baseWidth));
 }
 
 //==============================================================================
@@ -197,7 +233,7 @@ void ApeScapeEditor::buildHeader()
     refreshPresetList();
 
     button (R (508, 14, 70, 26), "Guardar", "Guarda el plugin tal como está como un preset nuevo.", [this] { savePreset(); }).setComponentID ("preset-save");
-    button (R (584, 14, 30, 26), "\xe2\x8b\xaf", "Renombrar, eliminar, marcar como favorito, importar y exportar presets, y tamaño de la ventana (75 a 200 %).",
+    button (R (584, 14, 30, 26), "\xe2\x8b\xaf", "Renombrar, eliminar, marcar como favorito, importar y exportar presets, y tamaño de la ventana (75 a 200 %, o ajustado a la pantalla).",
             [this] { showPresetMenu(); }).setComponentID ("preset-menu");
 
     for (int slot = 0; slot < 2; ++slot)
@@ -747,7 +783,13 @@ void ApeScapeEditor::showPresetMenu()
     menu.addSeparator();
     const int percents[] = { 75, 100, 125, 150, 200 };
     for (int i = 0; i < 5; ++i)
-        size.addItem (10 + i, juce::String (percents[i]) + " %", true, std::abs (getWidth() - baseWidth * percents[i] / 100) < 3);
+    {
+        const int width = baseWidth * percents[i] / 100;
+        const bool fits = widthThatFits (width, screenArea()) == width;
+        size.addItem (10 + i, juce::String (percents[i]) + (fits ? " %" : " %  (no cabe en esta pantalla)"), fits, std::abs (proc.uiWidth - width) < 3);
+    }
+    size.addSeparator();
+    size.addItem (15, "Ajustar a la pantalla");
     menu.addSubMenu (u8 ("Tamaño de la ventana"), size);
 
     menu.setLookAndFeel (&look);
@@ -804,7 +846,7 @@ void ApeScapeEditor::showPresetMenu()
         else if (result >= 10)
         {
             const int percents[] = { 75, 100, 125, 150, 200 };
-            setScale ((float) percents[result - 10] / 100.0f);
+            setScale (result == 15 ? 3.0f : (float) percents[result - 10] / 100.0f);     // 15: lo máximo que quepa
         }
     });
 }
