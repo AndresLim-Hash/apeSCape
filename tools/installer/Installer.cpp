@@ -15,6 +15,8 @@
 #include <shlobj.h>
 
 #include <cstdio>
+#include <cstring>
+#include <utility>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -198,22 +200,28 @@ fs::path liveLibrary()
     {
         std::ifstream in (newest, std::ios::binary);
         const std::string text ((std::istreambuf_iterator<char> (in)), {});
-        const std::string mark = "ProjectPath Value=\"";
-        auto from = text.find ("<UserLibrary>");
-        if (from != std::string::npos && (from = text.find (mark, from)) != std::string::npos)
+        const auto from = text.find ("<UserLibrary>");
+        const auto value = [&] (const std::string& key)
         {
-            from += mark.size();
-            auto path = text.substr (from, text.find ('"', from) - from);
-            for (size_t at; (at = path.find ("&amp;")) != std::string::npos;)
-                path.replace (at, 5, "\x01");
-            for (auto& c : path)
-                if (c == '\x01')
-                    c = '&';
-            std::wstring wide ((size_t) MultiByteToWideChar (CP_UTF8, 0, path.data(), (int) path.size(), nullptr, 0), L'\0');
-            MultiByteToWideChar (CP_UTF8, 0, path.data(), (int) path.size(), wide.data(), (int) wide.size());
-            if (! wide.empty() && fs::is_directory (fs::path (wide), error))
-                return fs::path (wide).make_preferred();
-        }
+            const auto mark = "<" + key + " Value=\"";
+            const auto at = from == std::string::npos ? from : text.find (mark, from);
+            if (at == std::string::npos)
+                return std::wstring();
+            const auto start = at + mark.size();
+            auto found = text.substr (start, text.find ('"', start) - start);
+            for (const auto& [code, letter] : { std::pair { "&apos;", "'" }, std::pair { "&amp;", "&" } })
+                for (size_t p = 0; (p = found.find (code, p)) != std::string::npos; ++p)
+                    found.replace (p, strlen (code), letter);
+            std::wstring wide ((size_t) MultiByteToWideChar (CP_UTF8, 0, found.data(), (int) found.size(), nullptr, 0), L'\0');
+            MultiByteToWideChar (CP_UTF8, 0, found.data(), (int) found.size(), wide.data(), (int) wide.size());
+            return wide;
+        };
+        // La biblioteca es la carpeta ProjectName dentro de ProjectPath
+        const fs::path folder (value ("ProjectPath")), name (value ("ProjectName"));
+        if (! folder.empty() && ! name.empty() && fs::is_directory (folder / name, error))
+            return (folder / name).make_preferred();
+        if (! folder.empty() && fs::is_directory (folder, error))
+            return fs::path (folder).make_preferred();
     }
     return fs::path (knownFolder (FOLDERID_Documents)) / L"Ableton" / L"User Library";
 }
