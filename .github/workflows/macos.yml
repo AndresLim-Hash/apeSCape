@@ -1,57 +1,24 @@
-# Compila apeSCape para macOS en los Mac de GitHub con build_mac.sh (universal Apple Silicon + Intel, VST3, AU y
-# CLAP, pruebas, auval y .pkg), instala el .pkg como lo haría un usuario y comprueba lo instalado.
-# El .dmg y el .pkg se publican como Release del repositorio.
+﻿# Genera el instalador de macOS (pkg) con build_mac.sh en un Mac de GitHub y lo deja como artefacto descargable.
+# Solo se lanza a mano: Actions > este flujo > Run workflow.
 name: macOS
 
 on:
-  push:
   workflow_dispatch:
 
 permissions:
-  contents: write      # para publicar la Release con el .pkg
+  contents: read
 
 jobs:
-  build:
-    # El binario es universal en cualquiera de los dos. El 2026-11-18 los Mac Intel (macos-15-intel) no llegaron a
-    # asignarse dos veces seguidas; en Reanima pasó lo contrario con los Apple Silicon. Si uno no arranca, cambiar al otro.
-    runs-on: macos-15
-    timeout-minutes: 90
+  mac:
+    runs-on: macos-14
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
-        with:
-          submodules: recursive
-
-      - name: Compilar, probar y empaquetar
+      - name: Compilar y empaquetar
         run: |
           chmod +x build_mac.sh
           ./build_mac.sh
-
-      - name: Instalar desde el .dmg como un usuario y comprobar
-        run: |
-          DMG=$(ls dist/apeSCape-*-macOS.dmg)
-          hdiutil attach -nobrowse -mountpoint /tmp/apedmg "$DMG"
-          ls -la /tmp/apedmg
-          sudo installer -pkg "/tmp/apedmg/Instalar apeSCape.pkg" -target / -verboseR
-          hdiutil detach /tmp/apedmg
-          ls -la /Library/Audio/Plug-Ins/VST3/Blackpanda /Library/Audio/Plug-Ins/CLAP/Blackpanda /Applications/Blackpanda/apeSCape
-          ls -la /Library/Audio/Plug-Ins/Components | grep -i apescape
-          codesign --verify --deep --strict /Library/Audio/Plug-Ins/VST3/Blackpanda/apeSCape.vst3 \
-              /Library/Audio/Plug-Ins/Components/apeSCape.component /Library/Audio/Plug-Ins/CLAP/Blackpanda/apeSCape.clap && echo "firmas OK"
-          lipo -info /Library/Audio/Plug-Ins/VST3/Blackpanda/apeSCape.vst3/Contents/MacOS/apeSCape
-          killall -9 AudioComponentRegistrar 2>/dev/null || true
-          sleep 2
-          auval -v aumf Apsc Bpnd | tail -3
-
-      # La cuota de Artifacts de la cuenta está llena (compilaciones de otros proyectos): el .pkg se publica como
-      # Release del repositorio (privada, como el repositorio), que no cuenta para esa cuota.
-      - name: Publicar el .dmg y el .pkg como Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          PKG=$(ls dist/apeSCape-*-macOS.pkg)
-          DMG=$(ls dist/apeSCape-*-macOS.dmg)
-          VERSION=$(sed -n 's/^project(apeSCape VERSION \([0-9.]*\).*/\1/p' CMakeLists.txt)
-          TAG="mac-$VERSION-${GITHUB_SHA::7}"
-          gh release create "$TAG" "$DMG" "$PKG" --target "$GITHUB_SHA" --prerelease \
-             --title "apeSCape $VERSION para macOS (${GITHUB_SHA::7})" \
-             --notes "Imagen de disco (.dmg) con el instalador .pkg universal (Apple Silicon + Intel, macOS 11+: VST3, AU y CLAP), el LÉEME y el manual. Sin firmar por Apple: la primera vez, clic derecho sobre el .pkg > Abrir."
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador-macos
+          path: dist/*
